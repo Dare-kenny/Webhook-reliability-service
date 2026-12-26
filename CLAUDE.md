@@ -1,0 +1,40 @@
+# Webhook reliability service
+
+A public portfolio project: a free service that helps developers in Nigeria
+prove their payment webhook handlers survive real-world failures.
+It replaces the earlier payment ledger idea, which is dropped.
+
+- Repo: https://github.com/Dare-kenny/Webhook-reliability-service
+- Full plan: docs/project-plan.md. Read it before starting work.
+
+The owner is a backend developer (Java, Spring Boot, NestJS).
+
+## Stack
+
+- From the plan: Java 21, Spring Boot, Postgres (Neon), Cloudflare Workers
+  and Queues, Render. k6 for load tests.
+- Also:
+  jOOQ, Flyway, Testcontainers, Docker, Prometheus, Grafana.
+
+## Rules
+
+- Always ask the owner for the branch name. Never make one up.
+- Don't push to GitHub. The owner does that.
+- Don't use em dashes in documents.
+- Write this fresh. Don't copy code from the owner's company project.
+- Explain each design decision so the owner can defend it in an interview.
+- Everything must be free, and it must be possible to run it all locally.
+- Accept test-mode webhook data only.
+
+## Status
+
+Update this section as work moves forward.
+
+- Done: stage 1 (receive, store, deliver and retry, for any provider), in service/ and worker/.
+  Committed to Foundation. Not deployed yet.
+- Current: stage 2 (accounts, tenant isolation, URL ownership), on creating-User-Accounts.
+  Approved: GitHub sign-in with API keys.
+- Provider adapters (Paystack and Monnify) wait until stage 3.
+- Design: docs/design-decisions.md. The stage 1 schema was rebuilt from the plan because the approved
+  one was not saved in the repo, so the owner should check V1__stage_1.sql before the first deploy.
+- Later: deploy to Neon, Render and Cloudflare.

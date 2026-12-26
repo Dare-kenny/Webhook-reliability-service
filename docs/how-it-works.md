@@ -1,0 +1,168 @@
+# How the service works, step by step
+
+This follows one test webhook from the payment provider to a developer's server. Steps 1 to 8 are
+built (stage 1). The last section covers what is planned.
+
+For the reasons behind each choice, see [design-decisions.md](design-decisions.md).
+
+```mermaid
+sequenceDiagram
+    participant P as Payment provider
+    participant W as Cloudflare Worker
+    participant Q as Cloudflare Queue
+    participant S as Java service
+    participant DB as Postgres
+    participant H as Developer's handler
+    P->>W: POST /in/{ingestKey}
+    W->>Q: Queue the event
+    W-->>P: 200 and the event ID
+    Q->>W: Hand over the event
+    W->>S: POST /internal/events
+    S->>DB: Save event and delivery together
+    S-->>W: 200, so the queue drops its copy
+    S->>DB: Claim the delivery, record the attempt
+    S->>H: POST the original webhook
+    H-->>S: Reply
+    S->>DB: Save the result, or schedule a retry
+```
+
+## Words used here
+
+| Word | Meaning |
+| --- | --- |
+| Endpoint | A developer's target URL, plus the ingest key that identifies it |
+| Ingest key | The random part of the receiving URL, such as `/in/abc...` |
+| Event | One received webhook. It never changes once saved |
+| Delivery | The job of getting one event to its target URL |
+| Attempt | One HTTP call made for a delivery |
+
+## Step 1: The developer registers an endpoint
+
+1. They call `POST /api/endpoints` with a name and the URL of their webhook handler.
+2. The service checks that it is a full `http` or `https` URL, then creates a random ingest key.
+3. The developer builds their receiving URL from the key: `https://<worker address>/in/<ingestKey>`.
+4. They enter that URL in the payment provider's **test** dashboard.
+
+All `/api` calls need the admin token. Accounts for each user come in stage 2.
+
+## Step 2: The Worker receives the webhook
+
+1. The provider sends a `POST` to the receiving URL.
+2. The Worker checks the shape of the key and that the event fits in a queue message (about 120 KB
+   once encoded).
+3. It creates an event ID, notes the time, and keeps the headers and the exact body bytes.
+4. It puts the event in the Cloudflare Queue, then replies `200` with the event ID.
+
+| Problem | Reply to the provider |
+| --- | --- |
+| The key has the wrong shape | `404` |
+| The request is not a `POST` | `405` |
+| The webhook is too large | `413` |
+| The queue is unavailable | `503`, so the provider knows to send it again |
+
+The Java service is not involved yet, so the provider gets a quick reply even when it is asleep.
+
+## Step 3: The queue passes the event to the Java service
+
+1. Cloudflare hands queued events back to the Worker, which sends each one to
+   `POST /internal/events` with the ingest token.
+2. If the service is asleep, this call wakes it. The Worker waits up to 90 seconds.
+3. Any reply other than a `2xx`, or no reply, puts the event back in the queue. The waits are 30
+   seconds, then 1, 2, 4 and 8 minutes, then 15 minutes each time.
+
+The queue holds an event for up to 24 hours. If the service is down for longer, the event is lost.
+
+## Step 4: The service saves the event
+
+It checks the event, then returns one of four outcomes:
+
+| Outcome | What happened |
+| --- | --- |
+| `STORED` | The event and a `PENDING` delivery were saved in one transaction |
+| `DUPLICATE` | The queue sent the same event ID twice, so the second copy was ignored |
+| `UNKNOWN_KEY` | No endpoint has this ingest key, so the event was dropped |
+| `LIVE_DATA_REJECTED` | The payload says it is live data, so it was dropped |
+
+All four return `200`, which tells the Worker to remove the event from the queue. For a stored event,
+that reply is sent only after the database commit. A crash before then means the queue tries again.
+
+## Step 5: The dispatcher claims the delivery
+
+The dispatcher is a background thread. It sleeps until a delivery is due or new work arrives.
+
+1. It looks for due deliveries, taking only as many as it has free slots (20 at most).
+2. In one short transaction, it marks each one `DELIVERING`, adds 1 to its attempt count, sets a
+   60-second lease and records the attempt.
+3. The transaction ends before any HTTP call is made.
+
+`FOR UPDATE SKIP LOCKED` stops two workers from claiming the same delivery at once.
+
+## Step 6: The webhook is sent to the developer's handler
+
+1. The service refuses the target if it is on a private network. It checks this on every attempt.
+2. It sends the original body, byte for byte, with the provider's headers. Headers that only describe
+   the original connection are left out.
+3. It adds two headers: `Webhook-Event-Id` and `Webhook-Attempt`.
+4. It waits up to 15 seconds and keeps the first 1 KB of the reply.
+
+Only a `2xx` reply counts as success. Redirects are not followed and count as failures.
+
+## Step 7: The result is saved
+
+- **Success:** the delivery becomes `SUCCEEDED`.
+- **Failure with attempts left:** it goes back to `PENDING` with a new due time.
+- **Failure on attempt 8:** it becomes `DEAD` and is not retried automatically.
+
+| After failed attempt | Wait before the next one |
+| --- | --- |
+| 1 | 10 seconds |
+| 2 | 30 seconds |
+| 3 | 1.5 minutes |
+| 4 | 4.5 minutes |
+| 5 | 13.5 minutes |
+| 6 | 40.5 minutes |
+| 7 | 1 hour |
+
+Each wait is moved up to 20% either way at random. All 8 attempts are spread over about 2 hours.
+
+On Render's free plan the service may fall asleep between retries. The Worker calls it every 30
+minutes to wake it, and it then sends whatever is overdue. A retry can therefore be up to about 30
+minutes late.
+
+## Step 8: The developer checks the history or replays
+
+- `GET /api/events?endpointId=...` lists the latest 100 events for an endpoint.
+- `GET /api/events/{id}` shows every delivery and attempt, with times, status codes, errors and the
+  start of each reply.
+- `POST /api/events/{id}/replay` adds a new delivery for the same event. The old history stays.
+
+## What happens when something breaks
+
+| Failure | Result |
+| --- | --- |
+| The service is asleep or down when a webhook arrives | The queue holds the event and keeps trying for up to 24 hours |
+| The service crashes before saving the event | The Worker gets no `200`, so the queue sends it again |
+| The service crashes during a delivery | The lease runs out after 60 seconds and the delivery is claimed again. The cut-off attempt stays in the history with no finish time |
+| The service crashes during attempt 8 | The delivery becomes `DEAD` once the lease runs out |
+| The handler replied, but the service crashed before saving the result | The handler receives the same event again |
+| A slow worker finishes after losing its lease | Its result is kept on its own attempt, but it cannot change the delivery's status |
+
+Delivery is **at least once**: a handler may get the same event more than once, and events can arrive
+out of order. Handlers should use `Webhook-Event-Id` to ignore repeated deliveries. If the provider
+itself sends a webhook twice, those are two events with different IDs, so handlers should also check
+the provider's own payment reference.
+
+## What is planned
+
+None of this is built yet.
+
+1. **Stage 2:** accounts, separation between users, and proof that a user owns a URL.
+2. **Stage 3:** the attack tests, which are the main purpose of the project:
+   1. The developer picks an endpoint they have proved they own.
+   2. The service sends its handler duplicates, forged signatures, late events and events in the wrong
+      order.
+   3. It checks each reply. If the developer has added a check endpoint, it also asks how many times
+      the payment was credited.
+   4. It produces a pass/fail report. For example, one credit after a duplicate webhook is a pass, and
+      two is a fail. Without a check endpoint, the duplicate test says "Check this yourself".
+3. **Stage 4:** the dashboard, monitoring, load tests and public launch.

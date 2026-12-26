@@ -1,0 +1,10 @@
+# Layered over the main application.yaml. Same behaviour, shorter waits.
+webhooks:
+  ingest-token: test-ingest-token-0123456789
+  admin-token: test-admin-token-0123456789
+  delivery:
+    max-attempts: 3
+    base-delay: 200ms
+    request-timeout: 1s
+    lease: 2s
+    allow-private-targets: true

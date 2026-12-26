@@ -1,0 +1,44 @@
+spring:
+  application:
+    name: webhook-reliability-service
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5433/webhooks}
+    username: ${DATABASE_USER:webhooks}
+    password: ${DATABASE_PASSWORD:webhooks}
+    hikari:
+      maximum-pool-size: 10
+      # Neon only sleeps when nothing talks to it, so keep no idle connections and send no pings.
+      minimum-idle: 0
+      idle-timeout: 60000 # milliseconds
+      keepalive-time: 0
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+webhooks:
+  # Shared with the Cloudflare Worker. No defaults: the service refuses to start without them.
+  ingest-token: ${INGEST_TOKEN}
+  # Protects /api until accounts arrive in stage 2.
+  admin-token: ${ADMIN_TOKEN}
+  delivery:
+    concurrency: 20
+    max-attempts: 8
+    base-delay: 10s
+    max-delay: 1h
+    connect-timeout: 5s
+    request-timeout: 15s
+    # Must be longer than request-timeout, or a slow delivery would be claimed twice.
+    lease: 60s
+    # Longest sleep with nothing due. Long on purpose: each poll wakes Neon.
+    max-idle: 30m
+    allow-private-targets: ${ALLOW_PRIVATE_TARGETS:false}

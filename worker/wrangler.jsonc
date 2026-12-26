@@ -1,0 +1,23 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "webhook-receiver",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  // Set this to the Render URL before deploying. INGEST_TOKEN is a secret: wrangler secret put INGEST_TOKEN
+  "vars": { "SERVICE_URL": "http://localhost:8080" },
+  "queues": {
+    "producers": [{ "queue": "webhook-events", "binding": "EVENTS" }],
+    "consumers": [
+      {
+        "queue": "webhook-events",
+        "max_batch_size": 10,
+        "max_batch_timeout": 1,
+        // The highest allowed. With the delays in index.ts this outlasts the queue's 24 hours.
+        "max_retries": 100
+      }
+    ]
+  },
+  // Wakes the sleeping service so that retries that came due get sent.
+  "triggers": { "crons": ["*/30 * * * *"] }
+}
