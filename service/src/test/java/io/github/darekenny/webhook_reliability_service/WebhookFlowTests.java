@@ -119,7 +119,7 @@ class WebhookFlowTests {
 
 		assertThat(this.received).singleElement().satisfies(request -> {
 			assertThat(request.body()).isEqualTo(body);
-			assertThat(request.headers().getFirst("x-paystack-signature")).isEqualTo("abc");
+			assertThat(request.headers().getFirst("x-provider-signature")).isEqualTo("abc");
 			assertThat(request.headers().getFirst("Webhook-Event-Id")).isEqualTo(id.toString());
 			assertThat(request.headers().getFirst("Host")).startsWith("localhost");
 		});
@@ -248,7 +248,7 @@ class WebhookFlowTests {
 	private String ingest(UUID id, String key, byte[] body) throws Exception {
 		return call("POST", "/internal/events", INGEST,
 				Map.of("id", id, "ingestKey", key, "receivedAt", "2026-01-01T00:00:00Z", "headers",
-						Map.of("content-type", "application/json", "x-paystack-signature", "abc", "host", "evil.test"),
+						Map.of("content-type", "application/json", "x-provider-signature", "abc", "host", "evil.test"),
 						"body", body),
 				200)
 			.path("outcome")

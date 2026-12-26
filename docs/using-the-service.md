@@ -79,7 +79,7 @@ paste the receiving URL into your provider's test dashboard instead.
 ```sh
 curl localhost:8787/in/INGEST_KEY \
   -H "Content-Type: application/json" \
-  -d '{"event":"charge.success","data":{"reference":"test_123","amount":500000}}'
+  -d '{"event":"payment.success","data":{"reference":"test_123","amount":500000}}'
 ```
 
 You get an event ID back, and your handler receives the webhook a moment later.

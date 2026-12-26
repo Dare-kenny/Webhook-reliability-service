@@ -21,12 +21,12 @@ function setup(send?: () => Promise<void>) {
 test("queues the exact bytes and the provider's headers only", async () => {
   const { sent, post } = setup();
   const body = new Uint8Array([0, 255, 10, 123]);
-  const response = await post(`/in/${KEY}`, { body, headers: { "x-paystack-signature": "abc", "cf-ray": "1" } });
+  const response = await post(`/in/${KEY}`, { body, headers: { "x-provider-signature": "abc", "cf-ray": "1" } });
 
   assert.equal(response.status, 200);
   assert.deepEqual(new Uint8Array(Buffer.from(sent[0].body, "base64")), body);
   assert.equal(sent[0].ingestKey, KEY);
-  assert.equal(sent[0].headers["x-paystack-signature"], "abc");
+  assert.equal(sent[0].headers["x-provider-signature"], "abc");
   assert.equal(sent[0].headers["cf-ray"], undefined);
 });
 

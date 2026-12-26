@@ -47,7 +47,7 @@ curl -X POST localhost:8080/api/endpoints/ENDPOINT_ID/verify -H "Authorization: 
 Send a webhook using the `ingestKey` from the reply, then look at its history using the `id`:
 
 ```sh
-curl localhost:8787/in/INGEST_KEY -d '{"event":"charge.success"}'
+curl localhost:8787/in/INGEST_KEY -d '{"event":"payment.success"}'
 curl localhost:8080/api/events/EVENT_ID -H "Authorization: Bearer YOUR_KEY"
 ```
 
