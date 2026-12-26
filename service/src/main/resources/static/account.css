@@ -1,0 +1,67 @@
+:root {
+  --ground: #e9eeeb;
+  --field: #f6f8f6;
+  --ink: #16302b;
+  --line: #9fb3aa;
+  --action: #1f5c4d;
+  --danger: #8a2b2b;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font: 1.0625rem/1.55 "Trebuchet MS", "Gill Sans", Verdana, sans-serif;
+}
+
+main { max-width: 42rem; margin: 0 auto; padding: 3rem 1.25rem 5rem; }
+h1 { font-size: 1.75rem; line-height: 1.2; margin: 0 0 1.5rem; }
+h2 { font-size: 1.25rem; margin: 2.5rem 0 0.5rem; }
+p { margin: 0 0 1rem; }
+
+code { font-family: Consolas, Menlo, monospace; font-size: 0.95em; overflow-wrap: anywhere; }
+.value { display: block; padding: 0.75rem; background: var(--field); border: 1px solid var(--line); user-select: all; }
+
+.action, button {
+  display: inline-block;
+  padding: 0.6rem 1rem;
+  border: 1px solid var(--action);
+  border-radius: 3px;
+  background: var(--action);
+  color: var(--field);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.quiet { padding: 0.2rem 0.5rem; background: transparent; color: var(--action); }
+.revoke { border-color: var(--danger); color: var(--danger); }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+.note { margin-top: 1rem; font-size: 0.9375rem; }
+label { display: block; margin-bottom: 0.25rem; }
+.row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
+input {
+  flex: 1 1 14rem;
+  padding: 0.6rem;
+  border: 1px solid var(--ink);
+  border-radius: 3px;
+  background: var(--field);
+  color: var(--ink);
+  font: inherit;
+}
+
+#message { color: var(--danger); }
+#message:empty { display: none; }
+#keys { list-style: none; margin: 0; padding: 0; }
+#keys li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--line);
+}
+#keys span { flex: 1 1 10rem; overflow-wrap: anywhere; }

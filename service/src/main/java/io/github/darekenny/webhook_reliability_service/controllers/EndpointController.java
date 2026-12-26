@@ -1,18 +1,21 @@
 package io.github.darekenny.webhook_reliability_service.controllers;
 
 import java.net.URI;
-import java.security.SecureRandom;
 import java.time.OffsetDateTime;
-import java.util.Base64;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
+import io.github.darekenny.webhook_reliability_service.account.RandomText;
+import io.github.darekenny.webhook_reliability_service.delivery.OwnershipCheck;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import org.jooq.DSLContext;
+import org.jooq.SelectField;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -21,44 +24,80 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import static io.github.darekenny.webhook_reliability_service.jooq.Tables.ENDPOINTS;
+import static io.github.darekenny.webhook_reliability_service.jooq.Tables.USERS;
 
 @RestController
 @RequestMapping("/api/endpoints")
 class EndpointController {
 
+	private static final int MAX_ENDPOINTS = 20;
+
+	/** In the order of the Endpoint record. Leaves out user_id. */
+	private static final List<SelectField<?>> COLUMNS = List.of(ENDPOINTS.ID, ENDPOINTS.NAME, ENDPOINTS.INGEST_KEY,
+			ENDPOINTS.TARGET_URL, ENDPOINTS.VERIFIED_AT, ENDPOINTS.CREATED_AT);
+
 	private final DSLContext db;
 
-	private final SecureRandom random = new SecureRandom();
+	private final OwnershipCheck ownership;
 
-	EndpointController(DSLContext db) {
+	EndpointController(DSLContext db, OwnershipCheck ownership) {
 		this.db = db;
+		this.ownership = ownership;
 	}
 
 	record NewEndpoint(@NotBlank @Size(max = 100) String name, @NotBlank @Size(max = 2000) String targetUrl) {
 	}
 
-	record Endpoint(UUID id, String name, String ingestKey, String targetUrl, OffsetDateTime createdAt) {
+	record Endpoint(UUID id, String name, String ingestKey, String targetUrl, OffsetDateTime verifiedAt,
+			OffsetDateTime createdAt) {
 	}
 
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
-	Endpoint create(@Valid @RequestBody NewEndpoint request) {
+	Endpoint create(@CurrentUser UUID userId, @Valid @RequestBody NewEndpoint request) {
 		requireHttpUrl(request.targetUrl());
-		byte[] key = new byte[24];
-		this.random.nextBytes(key);
+		if (this.db.fetchCount(ENDPOINTS, ENDPOINTS.USER_ID.eq(userId)) >= MAX_ENDPOINTS) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "The limit is " + MAX_ENDPOINTS + " endpoints");
+		}
 		return this.db.insertInto(ENDPOINTS)
 			.set(ENDPOINTS.ID, UUID.randomUUID())
+			.set(ENDPOINTS.USER_ID, userId)
 			.set(ENDPOINTS.NAME, request.name())
-			.set(ENDPOINTS.INGEST_KEY, Base64.getUrlEncoder().withoutPadding().encodeToString(key))
+			.set(ENDPOINTS.INGEST_KEY, RandomText.ofBytes(24))
 			.set(ENDPOINTS.TARGET_URL, request.targetUrl())
-			.returning()
-			.fetchSingle()
-			.into(Endpoint.class);
+			.returningResult(COLUMNS)
+			.fetchSingleInto(Endpoint.class);
 	}
 
 	@GetMapping
-	List<Endpoint> list() {
-		return this.db.selectFrom(ENDPOINTS).orderBy(ENDPOINTS.CREATED_AT.desc()).limit(100).fetchInto(Endpoint.class);
+	List<Endpoint> list(@CurrentUser UUID userId) {
+		return this.db.select(COLUMNS)
+			.from(ENDPOINTS)
+			.where(ENDPOINTS.USER_ID.eq(userId))
+			.orderBy(ENDPOINTS.CREATED_AT.desc())
+			.fetchInto(Endpoint.class);
+	}
+
+	/** No transaction is open while the user's server is called. */
+	@PostMapping("/{id}/verify")
+	Endpoint verify(@CurrentUser UUID userId, @PathVariable UUID id) throws InterruptedException {
+		var mine = ENDPOINTS.ID.eq(id).and(ENDPOINTS.USER_ID.eq(userId));
+		var target = this.db.select(ENDPOINTS.TARGET_URL, USERS.VERIFICATION_CODE)
+			.from(ENDPOINTS)
+			.join(USERS)
+			.on(USERS.ID.eq(ENDPOINTS.USER_ID))
+			.where(mine)
+			.fetchOptional()
+			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such endpoint"));
+		Optional<String> problem = this.ownership.findProblem(URI.create(target.value1()), target.value2());
+		if (problem.isPresent()) {
+			throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, problem.get());
+		}
+		return this.db.update(ENDPOINTS)
+			.set(ENDPOINTS.VERIFIED_AT, OffsetDateTime.now())
+			.where(mine)
+			.returningResult(COLUMNS)
+			.fetchSingleInto(Endpoint.class);
 	}
 
 	private static void requireHttpUrl(String url) {

@@ -4,7 +4,7 @@ Catches test payment webhooks, delivers them with retries, and keeps a full hist
 Attack tests for webhook handlers come next. See the [project plan](docs/project-plan.md) and the
 [design decisions](docs/design-decisions.md).
 
-**Status:** in progress, stage 1 of 4. Use test-mode data only.
+**Status:** in progress, stage 2 of 4. Use test-mode data only.
 
 ```
 provider -> worker/ (Cloudflare Worker + Queue) -> service/ (Spring Boot + Postgres) -> your handler
@@ -12,7 +12,11 @@ provider -> worker/ (Cloudflare Worker + Queue) -> service/ (Spring Boot + Postg
 
 ## Run it locally
 
-You need Docker and Node 22.19 or later. No Cloudflare account is needed.
+You need Docker, Node 22.19 or later and a GitHub account. No Cloudflare account is needed.
+
+Create a GitHub OAuth app (Settings, Developer settings, OAuth Apps) with the homepage
+`http://localhost:8080` and the callback `http://localhost:8080/login/oauth2/code/github`. Then copy
+`.env.example` to `.env` and fill in the client ID and secret.
 
 ```sh
 docker compose up --build        # service on :8080, Postgres on :5433
@@ -23,25 +27,36 @@ cp .dev.vars.example .dev.vars
 npm run dev                      # Worker and a local queue on :8787
 ```
 
-Create an endpoint. The service runs in Docker, so it reaches your machine as `host.docker.internal`:
+Open http://localhost:8080, sign in and create an API key. The page also shows your verification code.
+Start the example handler with it, in another terminal:
+
+```sh
+node examples/handler.mjs YOUR_VERIFICATION_CODE
+```
+
+Create an endpoint, then verify it using the `id` from the reply. The service runs in Docker, so it
+reaches your machine as `host.docker.internal`:
 
 ```sh
 curl localhost:8080/api/endpoints \
-  -H "Authorization: Bearer local-admin-token-change-me" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_KEY" -H "Content-Type: application/json" \
   -d '{"name":"my shop","targetUrl":"http://host.docker.internal:3000/webhook"}'
+curl -X POST localhost:8080/api/endpoints/ENDPOINT_ID/verify -H "Authorization: Bearer YOUR_KEY"
 ```
 
 Send a webhook using the `ingestKey` from the reply, then look at its history using the `id`:
 
 ```sh
 curl localhost:8787/in/INGEST_KEY -d '{"event":"charge.success"}'
-curl localhost:8080/api/events/EVENT_ID -H "Authorization: Bearer local-admin-token-change-me"
+curl localhost:8080/api/events/EVENT_ID -H "Authorization: Bearer YOUR_KEY"
 ```
 
 | Request | What it does |
 | --- | --- |
 | `POST /api/endpoints` | Adds a target URL and returns its ingest key |
-| `GET /api/endpoints` | Lists endpoints |
+| `GET /api/endpoints` | Lists your endpoints |
+| `POST /api/endpoints/{id}/verify` | Checks that you control the target. Nothing is sent before this |
+| `GET /api/me` | Shows your GitHub login and verification code |
 | `GET /api/events?endpointId=` | Lists the latest events for an endpoint |
 | `GET /api/events/{id}` | Shows an event with every delivery and attempt |
 | `POST /api/events/{id}/replay` | Delivers an event again |

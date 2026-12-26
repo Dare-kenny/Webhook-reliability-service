@@ -17,8 +17,8 @@ Use **test-mode** webhooks only.
 
 | Step | What you do | What you get | Status |
 | --- | --- | --- | --- |
-| 1 | Sign up and prove you own your server's URL | Your own private account | Planned, stage 2 |
-| 2 | Add your webhook handler's URL | A receiving URL | Built |
+| 1 | Sign in with GitHub and create an API key | Your own private account | Built |
+| 2 | Add your webhook handler's URL and prove you own the server | A receiving URL | Built |
 | 3 | Put the receiving URL in your provider's test dashboard | Test webhooks now go through the service | Built, needs the hosted version |
 | 4 | Make a test payment | The webhook reaches your handler, with retries if it fails | Built |
 | 5 | Look at the event's history | Every attempt and what your server replied | Built |
@@ -30,7 +30,8 @@ machine and use its API.
 
 ## Try it today
 
-You need Docker, Node 22.19 or later, and a webhook handler running on your machine. The commands
+You need Docker, Node 22.19 or later, a GitHub account, and a webhook handler running on your machine.
+If you have no handler yet, use the one in `examples/handler.mjs`. The commands
 below are for a Unix-style shell, such as Git Bash on Windows.
 
 ### 1. Start the service
@@ -38,14 +39,19 @@ below are for a Unix-style shell, such as Git Bash on Windows.
 Follow "Run it locally" in the [README](../README.md). You should have the API on port 8080 and the
 Worker on port 8787.
 
-### 2. Add your handler
+### 2. Sign in and create an API key
+
+Open http://localhost:8080 and sign in with GitHub. The page shows your verification code and lets you
+create API keys. Copy a new key straight away, because it is shown only once.
+
+### 3. Add your handler and prove you own it
 
 Replace `3000/webhook` with your handler's port and path. `host.docker.internal` is how the service
 reaches your machine from inside Docker.
 
 ```sh
 curl localhost:8080/api/endpoints \
-  -H "Authorization: Bearer local-admin-token-change-me" \
+  -H "Authorization: Bearer YOUR_KEY" \
   -H "Content-Type: application/json" \
   -d '{"name":"my shop","targetUrl":"http://host.docker.internal:3000/webhook"}'
 ```
@@ -53,7 +59,19 @@ curl localhost:8080/api/endpoints \
 Copy the `id` and `ingestKey` from the reply. Your receiving URL is
 `http://localhost:8787/in/<ingestKey>`.
 
-### 3. Send a test webhook
+Now make your server reply to `/.well-known/webhook-reliability.txt` with your verification code as
+plain text. The example handler does this for you: `node examples/handler.mjs YOUR_VERIFICATION_CODE`.
+Then ask the service to check it:
+
+```sh
+curl -X POST localhost:8080/api/endpoints/ENDPOINT_ID/verify \
+  -H "Authorization: Bearer YOUR_KEY"
+```
+
+A `verifiedAt` time in the reply means it worked. If not, the reply says what went wrong. Webhooks that
+arrive before you verify are kept but not sent. You can replay them afterwards.
+
+### 4. Send a test webhook
 
 A payment provider cannot reach `localhost`, so send one yourself. On the hosted version, you would
 paste the receiving URL into your provider's test dashboard instead.
@@ -70,11 +88,11 @@ If your handler checks signatures, it should reject this one, because it is not 
 correct. Real test webhooks keep their signature, because the service passes on the provider's
 signature header and the exact original body.
 
-### 4. See what happened
+### 5. See what happened
 
 ```sh
 curl localhost:8080/api/events/EVENT_ID \
-  -H "Authorization: Bearer local-admin-token-change-me"
+  -H "Authorization: Bearer YOUR_KEY"
 ```
 
 The reply lists every attempt, with your server's status code and the start of its response.
@@ -86,19 +104,19 @@ The reply lists every attempt, with your server's status code and the start of i
 | `DELIVERING` | It is being sent now |
 | `DEAD` | All 8 attempts failed. Fix the problem, then replay it |
 
-### 5. Break it on purpose
+### 6. Break it on purpose
 
 Stop your server and send another webhook. The history shows failed attempts. Start your server again
 and the next retry gets through. The first retries come after about 10 seconds, 30 seconds and 1.5
 minutes.
 
-### 6. Replay an event
+### 7. Replay an event
 
 After changing your code, send the same webhook again:
 
 ```sh
 curl -X POST localhost:8080/api/events/EVENT_ID/replay \
-  -H "Authorization: Bearer local-admin-token-change-me"
+  -H "Authorization: Bearer YOUR_KEY"
 ```
 
 This is also a quick duplicate test. Replay an event that already succeeded, then look in your own

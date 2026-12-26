@@ -57,18 +57,21 @@ public class EventStore {
 		return outcome;
 	}
 
-	/** The event and its delivery commit together, so a stored event always has a job to deliver it. */
+	/**
+	 * The event and its delivery commit together, so neither exists without the other. The exception is
+	 * an unverified endpoint: its events are kept, and can be replayed once the owner verifies it.
+	 */
 	private Outcome insert(IncomingEvent event) {
-		UUID endpointId = this.db.select(ENDPOINTS.ID)
+		var endpoint = this.db.select(ENDPOINTS.ID, ENDPOINTS.VERIFIED_AT)
 			.from(ENDPOINTS)
 			.where(ENDPOINTS.INGEST_KEY.eq(event.ingestKey()))
-			.fetchOne(ENDPOINTS.ID);
-		if (endpointId == null) {
+			.fetchOne();
+		if (endpoint == null) {
 			return Outcome.UNKNOWN_KEY;
 		}
 		int inserted = this.db.insertInto(EVENTS)
 			.set(EVENTS.ID, event.id())
-			.set(EVENTS.ENDPOINT_ID, endpointId)
+			.set(EVENTS.ENDPOINT_ID, endpoint.value1())
 			.set(EVENTS.HEADERS, JSONB.valueOf(this.json.writeValueAsString(event.headers())))
 			.set(EVENTS.BODY, event.body())
 			.set(EVENTS.RECEIVED_AT, event.receivedAt())
@@ -78,7 +81,9 @@ public class EventStore {
 		if (inserted == 0) {
 			return Outcome.DUPLICATE;
 		}
-		this.queue.add(event.id());
+		if (endpoint.value2() != null) {
+			this.queue.add(event.id());
+		}
 		return Outcome.STORED;
 	}
 

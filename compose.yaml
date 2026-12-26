@@ -1,4 +1,4 @@
-# Local copy of the hosted setup. The tokens below are for local use only.
+# Local copy of the hosted setup. The token below is for local use only.
 services:
   db:
     image: postgres:17-alpine
@@ -20,7 +20,9 @@ services:
     environment:
       DATABASE_URL: jdbc:postgresql://db:5432/webhooks
       INGEST_TOKEN: local-ingest-token-change-me
-      ADMIN_TOKEN: local-admin-token-change-me
+      # From .env. Without them the service runs, but nobody can sign in.
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-not-set}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-not-set}
       # Lets it deliver to a handler on your own machine, at http://host.docker.internal:PORT
       ALLOW_PRIVATE_TARGETS: "true"
     extra_hosts: ["host.docker.internal:host-gateway"]

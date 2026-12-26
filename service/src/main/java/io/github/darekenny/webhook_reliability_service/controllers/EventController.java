@@ -19,8 +19,10 @@ import org.springframework.web.server.ResponseStatusException;
 
 import static io.github.darekenny.webhook_reliability_service.jooq.Tables.DELIVERIES;
 import static io.github.darekenny.webhook_reliability_service.jooq.Tables.DELIVERY_ATTEMPTS;
+import static io.github.darekenny.webhook_reliability_service.jooq.Tables.ENDPOINTS;
 import static io.github.darekenny.webhook_reliability_service.jooq.Tables.EVENTS;
 
+/** Someone else's event gets the same 404 as one that does not exist, so ids cannot be probed. */
 @RestController
 @RequestMapping("/api/events")
 class EventController {
@@ -52,20 +54,26 @@ class EventController {
 	}
 
 	@GetMapping
-	List<EventSummary> list(@RequestParam UUID endpointId) {
+	List<EventSummary> list(@CurrentUser UUID userId, @RequestParam UUID endpointId) {
 		return this.db.select(EVENTS.ID, EVENTS.ENDPOINT_ID, EVENTS.RECEIVED_AT)
 			.from(EVENTS)
+			.join(ENDPOINTS)
+			.on(ENDPOINTS.ID.eq(EVENTS.ENDPOINT_ID))
 			.where(EVENTS.ENDPOINT_ID.eq(endpointId))
+			.and(ENDPOINTS.USER_ID.eq(userId))
 			.orderBy(EVENTS.RECEIVED_AT.desc())
 			.limit(100)
 			.fetchInto(EventSummary.class);
 	}
 
 	@GetMapping("/{id}")
-	EventDetail get(@PathVariable UUID id) {
+	EventDetail get(@CurrentUser UUID userId, @PathVariable UUID id) {
 		EventSummary event = this.db.select(EVENTS.ID, EVENTS.ENDPOINT_ID, EVENTS.RECEIVED_AT)
 			.from(EVENTS)
+			.join(ENDPOINTS)
+			.on(ENDPOINTS.ID.eq(EVENTS.ENDPOINT_ID))
 			.where(EVENTS.ID.eq(id))
+			.and(ENDPOINTS.USER_ID.eq(userId))
 			.fetchOptionalInto(EventSummary.class)
 			.orElseThrow(EventController::notFound);
 		Map<UUID, List<Attempt>> attempts = this.db.select(DELIVERY_ATTEMPTS.fields())
@@ -88,9 +96,17 @@ class EventController {
 
 	@PostMapping("/{id}/replay")
 	@ResponseStatus(HttpStatus.ACCEPTED)
-	Replay replay(@PathVariable UUID id) {
-		if (!this.db.fetchExists(EVENTS, EVENTS.ID.eq(id))) {
-			throw notFound();
+	Replay replay(@CurrentUser UUID userId, @PathVariable UUID id) {
+		var endpoint = this.db.select(ENDPOINTS.VERIFIED_AT)
+			.from(EVENTS)
+			.join(ENDPOINTS)
+			.on(ENDPOINTS.ID.eq(EVENTS.ENDPOINT_ID))
+			.where(EVENTS.ID.eq(id))
+			.and(ENDPOINTS.USER_ID.eq(userId))
+			.fetchOptional()
+			.orElseThrow(EventController::notFound);
+		if (endpoint.value1() == null) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "Verify the endpoint before sending events to it");
 		}
 		UUID deliveryId = this.queue.add(id);
 		this.queue.signal();

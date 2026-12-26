@@ -11,9 +11,12 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadLocalRandom;
 
 import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpServer;
+import io.github.darekenny.webhook_reliability_service.account.Accounts;
+import io.github.darekenny.webhook_reliability_service.account.ApiKeys;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,8 +36,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 class WebhookFlowTests {
 
 	private static final String INGEST = "test-ingest-token-0123456789";
-
-	private static final String ADMIN = "test-admin-token-0123456789";
 
 	record Received(Headers headers, byte[] body) {
 	}
@@ -57,6 +58,18 @@ class WebhookFlowTests {
 
 	private String ingestKey;
 
+	private String apiKey;
+
+	private String endpointId;
+
+	private volatile String published = "";
+
+	@Autowired
+	Accounts accounts;
+
+	@Autowired
+	ApiKeys keys;
+
 	@BeforeEach
 	void startHandler() throws Exception {
 		this.handler = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
@@ -75,11 +88,20 @@ class WebhookFlowTests {
 			exchange.getResponseBody().write(reply);
 			exchange.close();
 		});
+		this.handler.createContext("/.well-known/webhook-reliability.txt", exchange -> {
+			byte[] text = this.published.getBytes(UTF_8);
+			exchange.sendResponseHeaders(200, text.length == 0 ? -1 : text.length);
+			exchange.getResponseBody().write(text);
+			exchange.close();
+		});
 		this.handler.start();
+		this.apiKey = newUser();
 		String target = "http://localhost:" + this.handler.getAddress().getPort() + "/hook";
-		this.ingestKey = call("POST", "/api/endpoints", ADMIN, Map.of("name", "shop", "targetUrl", target), 201)
-			.path("ingestKey")
-			.stringValue();
+		JsonNode endpoint = call("POST", "/api/endpoints", this.apiKey, Map.of("name", "shop", "targetUrl", target), 201);
+		this.ingestKey = endpoint.path("ingestKey").stringValue();
+		this.endpointId = endpoint.path("id").stringValue();
+		this.published = "someone-else\n" + code(this.apiKey) + "\n";
+		call("POST", "/api/endpoints/" + this.endpointId + "/verify", this.apiKey, null, 200);
 	}
 
 	@AfterEach
@@ -132,7 +154,7 @@ class WebhookFlowTests {
 		ingest(id, this.ingestKey, "{}".getBytes(UTF_8));
 		assertThat(awaitStatus(id, 0, "DEAD").path("attempts").size()).isEqualTo(3);
 
-		call("POST", "/api/events/" + id + "/replay", ADMIN, null, 202);
+		call("POST", "/api/events/" + id + "/replay", this.apiKey, null, 202);
 
 		awaitStatus(id, 1, "SUCCEEDED");
 		assertThat(event(id).path("deliveries").path(0).path("status").stringValue()).isEqualTo("DEAD");
@@ -153,7 +175,7 @@ class WebhookFlowTests {
 		UUID live = UUID.randomUUID();
 		assertThat(ingest(live, this.ingestKey, "{\"data\":{\"domain\":\"live\"}}".getBytes(UTF_8)))
 			.isEqualTo("LIVE_DATA_REJECTED");
-		call("GET", "/api/events/" + live, ADMIN, null, 404);
+		call("GET", "/api/events/" + live, this.apiKey, null, 404);
 
 		assertThat(ingest(UUID.randomUUID(), "nope", "{}".getBytes(UTF_8))).isEqualTo("UNKNOWN_KEY");
 	}
@@ -162,15 +184,65 @@ class WebhookFlowTests {
 	void eachTokenOpensOnlyItsOwnPaths() throws Exception {
 		call("GET", "/api/endpoints", null, null, 401);
 		call("GET", "/api/endpoints", INGEST, null, 401);
-		call("POST", "/internal/events", ADMIN, Map.of(), 401);
+		call("POST", "/internal/events", null, Map.of(), 401);
+		call("POST", "/internal/events", this.apiKey, Map.of(), 401);
 		call("GET", "/actuator/info", null, null, 401);
 		call("GET", "/actuator/health/liveness", null, null, 200);
 	}
 
 	@Test
 	void rejectsBadRequests() throws Exception {
-		call("POST", "/api/endpoints", ADMIN, Map.of("name", "x", "targetUrl", "ftp://example.com"), 400);
+		call("POST", "/api/endpoints", this.apiKey, Map.of("name", "x", "targetUrl", "ftp://example.com"), 400);
 		call("POST", "/internal/events", INGEST, Map.of("id", UUID.randomUUID()), 400);
+	}
+
+	@Test
+	void usersCannotSeeOrTouchEachOthersData() throws Exception {
+		UUID id = UUID.randomUUID();
+		ingest(id, this.ingestKey, "{}".getBytes(UTF_8));
+		awaitStatus(id, 0, "SUCCEEDED");
+		String eve = newUser();
+
+		assertThat(call("GET", "/api/endpoints", eve, null, 200).size()).isZero();
+		assertThat(call("GET", "/api/events?endpointId=" + this.endpointId, eve, null, 200).size()).isZero();
+		call("GET", "/api/events/" + id, eve, null, 404);
+		call("POST", "/api/events/" + id + "/replay", eve, null, 404);
+		call("POST", "/api/endpoints/" + this.endpointId + "/verify", eve, null, 404);
+
+		assertThat(call("GET", "/api/events?endpointId=" + this.endpointId, this.apiKey, null, 200).size()).isEqualTo(1);
+		assertThat(this.received).hasSize(1);
+	}
+
+	@Test
+	void sendsNothingUntilTheOwnerProvesControl() throws Exception {
+		String target = "http://localhost:" + this.handler.getAddress().getPort() + "/hook";
+		String eve = newUser(); // The server publishes the first user's code, not this one's.
+		JsonNode endpoint = call("POST", "/api/endpoints", eve, Map.of("name", "victim", "targetUrl", target), 201);
+		String verify = "/api/endpoints/" + endpoint.path("id").stringValue() + "/verify";
+		assertThat(call("POST", verify, eve, null, 422).path("detail").stringValue()).contains("code is not in");
+
+		UUID id = UUID.randomUUID();
+		assertThat(ingest(id, endpoint.path("ingestKey").stringValue(), "{}".getBytes(UTF_8))).isEqualTo("STORED");
+		assertThat(call("GET", "/api/events/" + id, eve, null, 200).path("deliveries").size()).isZero();
+		call("POST", "/api/events/" + id + "/replay", eve, null, 409);
+		assertThat(this.received).isEmpty();
+
+		this.published = code(eve);
+		call("POST", verify, eve, null, 200);
+		call("POST", "/api/events/" + id + "/replay", eve, null, 202);
+		for (int i = 0; i < 100 && this.received.isEmpty(); i++) {
+			Thread.sleep(50);
+		}
+		assertThat(this.received).hasSize(1);
+	}
+
+	private String newUser() {
+		UUID id = this.accounts.signIn(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE), "dev");
+		return this.keys.create(id, "test").key();
+	}
+
+	private String code(String key) throws Exception {
+		return call("GET", "/api/me", key, null, 200).path("verificationCode").stringValue();
 	}
 
 	private String ingest(UUID id, String key, byte[] body) throws Exception {
@@ -184,7 +256,7 @@ class WebhookFlowTests {
 	}
 
 	private JsonNode event(UUID id) throws Exception {
-		return call("GET", "/api/events/" + id, ADMIN, null, 200);
+		return call("GET", "/api/events/" + id, this.apiKey, null, 200);
 	}
 
 	private JsonNode awaitStatus(UUID id, int delivery, String status) throws Exception {

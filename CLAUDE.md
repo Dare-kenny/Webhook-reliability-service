@@ -32,8 +32,9 @@ Update this section as work moves forward.
 
 - Done: stage 1 (receive, store, deliver and retry, for any provider), in service/ and worker/.
   Committed to Foundation. Not deployed yet.
-- Current: stage 2 (accounts, tenant isolation, URL ownership), on creating-User-Accounts.
-  Approved: GitHub sign-in with API keys.
+- Built: stage 2 (accounts, tenant isolation, URL ownership, per-user limits), on
+  creating-User-Accounts. Committed, not deployed. Uses GitHub sign-in with API keys, as approved.
+- Next: owner review of stage 2, then stage 3 (attack tests, check endpoint, report).
 - Provider adapters (Paystack and Monnify) wait until stage 3.
 - Design: docs/design-decisions.md. The stage 1 schema was rebuilt from the plan because the approved
   one was not saved in the repo, so the owner should check V1__stage_1.sql before the first deploy.

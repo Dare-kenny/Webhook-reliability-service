@@ -9,8 +9,11 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 
 import io.github.darekenny.webhook_reliability_service.config.WebhookProperties;
+import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.jooq.Field;
+import org.jooq.Record1;
+import org.jooq.Select;
 import org.jooq.impl.DSL;
 import org.jooq.impl.SQLDataType;
 import org.jooq.types.DayToSecond;
@@ -91,10 +94,12 @@ public class DeliveryQueue {
 	 */
 	@Transactional
 	public List<Job> claim(int limit) {
+		var isDue = DELIVERIES.STATUS.in(DSL.inline(PENDING), DSL.inline(DELIVERING)).and(DELIVERIES.DUE_AT.le(NOW));
 		var due = this.db.select(DELIVERIES.ID)
 			.from(DELIVERIES)
-			.where(DELIVERIES.STATUS.in(DSL.inline(PENDING), DSL.inline(DELIVERING)))
-			.and(DELIVERIES.DUE_AT.le(NOW))
+			// Looks repeated, but Postgres rechecks only these conditions if a row changed while locking it.
+			.where(isDue)
+			.and(DELIVERIES.ID.in(withinUserLimits(isDue)))
 			.orderBy(DELIVERIES.DUE_AT)
 			.limit(limit)
 			.forUpdate()
@@ -132,6 +137,41 @@ public class DeliveryQueue {
 			.where(claimed)
 			.fetch(r -> new Job(r.value1(), r.value2(), r.value3(), r.value4(),
 					this.json.readValue(r.value5().data(), HEADERS), r.value6()));
+	}
+
+	/**
+	 * The due deliveries that fit in each user's share: their place in the user's own line, plus what
+	 * the user already has in progress. Without this, one user's slow server could take every slot.
+	 */
+	private Select<Record1<UUID>> withinUserLimits(Condition isDue) {
+		var line = DSL
+			.select(DELIVERIES.ID, ENDPOINTS.USER_ID,
+					DSL.rowNumber()
+						.over(DSL.partitionBy(ENDPOINTS.USER_ID).orderBy(DELIVERIES.DUE_AT, DELIVERIES.ID))
+						.as("place"))
+			.from(DELIVERIES)
+			.join(EVENTS)
+			.on(EVENTS.ID.eq(DELIVERIES.EVENT_ID))
+			.join(ENDPOINTS)
+			.on(ENDPOINTS.ID.eq(EVENTS.ENDPOINT_ID))
+			.where(isDue)
+			.asTable("line");
+		var busy = DSL.select(ENDPOINTS.USER_ID, DSL.count().as("in_progress"))
+			.from(DELIVERIES)
+			.join(EVENTS)
+			.on(EVENTS.ID.eq(DELIVERIES.EVENT_ID))
+			.join(ENDPOINTS)
+			.on(ENDPOINTS.ID.eq(EVENTS.ENDPOINT_ID))
+			.where(DELIVERIES.STATUS.eq(DSL.inline(DELIVERING)))
+			.and(DELIVERIES.DUE_AT.gt(NOW))
+			.groupBy(ENDPOINTS.USER_ID)
+			.asTable("busy");
+		var inProgress = DSL.coalesce(busy.field("in_progress", Integer.class), DSL.inline(0));
+		return DSL.select(line.field(DELIVERIES.ID))
+			.from(line)
+			.leftJoin(busy)
+			.on(busy.field(ENDPOINTS.USER_ID).eq(line.field(ENDPOINTS.USER_ID)))
+			.where(line.field("place", Integer.class).plus(inProgress).le(this.settings.concurrencyPerUser()));
 	}
 
 	/**
@@ -178,10 +218,10 @@ public class DeliveryQueue {
 			return this.settings.maxIdle();
 		}
 		Duration wait = Duration.between(times[1], times[0]);
-		// The floor stops a busy loop when the only due rows are locked by another worker.
-		Duration floor = Duration.ofMillis(50);
-		if (wait.compareTo(floor) < 0) {
-			return floor;
+		if (!wait.isPositive()) {
+			// Due but not claimed: its user is at their limit, or another worker holds it. A finished
+			// delivery sends a signal, so this is only a fallback.
+			return Duration.ofSeconds(1);
 		}
 		return wait.compareTo(this.settings.maxIdle()) < 0 ? wait : this.settings.maxIdle();
 	}

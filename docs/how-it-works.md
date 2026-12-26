@@ -1,7 +1,7 @@
 # How the service works, step by step
 
 This follows one test webhook from the payment provider to a developer's server. Steps 1 to 8 are
-built (stage 1). The last section covers what is planned.
+built (stages 1 and 2). The last section covers what is planned.
 
 For the reasons behind each choice, see [design-decisions.md](design-decisions.md).
 
@@ -35,15 +35,21 @@ sequenceDiagram
 | Event | One received webhook. It never changes once saved |
 | Delivery | The job of getting one event to its target URL |
 | Attempt | One HTTP call made for a delivery |
+| Verification code | Text a user publishes on their server to prove they control it |
 
-## Step 1: The developer registers an endpoint
+## Step 1: The developer signs in and registers an endpoint
 
-1. They call `POST /api/endpoints` with a name and the URL of their webhook handler.
-2. The service checks that it is a full `http` or `https` URL, then creates a random ingest key.
-3. The developer builds their receiving URL from the key: `https://<worker address>/in/<ingestKey>`.
-4. They enter that URL in the payment provider's **test** dashboard.
+1. They sign in with GitHub on the account page. The first sign-in creates their account.
+2. They create an API key. It is shown once, and only its hash is saved.
+3. They call `POST /api/endpoints` with a name and the URL of their webhook handler.
+4. The service checks that it is a full `http` or `https` URL, then creates a random ingest key.
+5. They publish their verification code on their server at `/.well-known/webhook-reliability.txt`, then
+   call `POST /api/endpoints/{id}/verify`. The service fetches that file and looks for the code.
+6. The developer builds their receiving URL from the key: `https://<worker address>/in/<ingestKey>`.
+7. They enter that URL in the payment provider's **test** dashboard.
 
-All `/api` calls need the admin token. Accounts for each user come in stage 2.
+Every `/api` call needs an API key or a browser sign-in, and only ever returns the caller's own data.
+Managing API keys needs the browser sign-in, so a leaked key cannot create more keys.
 
 ## Step 2: The Worker receives the webhook
 
@@ -78,7 +84,7 @@ It checks the event, then returns one of four outcomes:
 
 | Outcome | What happened |
 | --- | --- |
-| `STORED` | The event and a `PENDING` delivery were saved in one transaction |
+| `STORED` | The event and a `PENDING` delivery were saved in one transaction. If the endpoint is not verified yet, only the event is saved |
 | `DUPLICATE` | The queue sent the same event ID twice, so the second copy was ignored |
 | `UNKNOWN_KEY` | No endpoint has this ingest key, so the event was dropped |
 | `LIVE_DATA_REJECTED` | The payload says it is live data, so it was dropped |
@@ -90,7 +96,8 @@ that reply is sent only after the database commit. A crash before then means the
 
 The dispatcher is a background thread. It sleeps until a delivery is due or new work arrives.
 
-1. It looks for due deliveries, taking only as many as it has free slots (20 at most).
+1. It looks for due deliveries, taking only as many as it has free slots (20 at most), and
+   no more than 5 at a time for any one user.
 2. In one short transaction, it marks each one `DELIVERING`, adds 1 to its attempt count, sets a
    60-second lease and records the attempt.
 3. The transaction ends before any HTTP call is made.
@@ -134,7 +141,8 @@ minutes late.
 - `GET /api/events?endpointId=...` lists the latest 100 events for an endpoint.
 - `GET /api/events/{id}` shows every delivery and attempt, with times, status codes, errors and the
   start of each reply.
-- `POST /api/events/{id}/replay` adds a new delivery for the same event. The old history stays.
+- `POST /api/events/{id}/replay` adds a new delivery for the same event. The old history stays. The
+  endpoint must be verified.
 
 ## What happens when something breaks
 
@@ -156,8 +164,7 @@ the provider's own payment reference.
 
 None of this is built yet.
 
-1. **Stage 2:** accounts, separation between users, and proof that a user owns a URL.
-2. **Stage 3:** the attack tests, which are the main purpose of the project:
+1. **Stage 3:** the attack tests, which are the main purpose of the project:
    1. The developer picks an endpoint they have proved they own.
    2. The service sends its handler duplicates, forged signatures, late events and events in the wrong
       order.
@@ -165,4 +172,4 @@ None of this is built yet.
       the payment was credited.
    4. It produces a pass/fail report. For example, one credit after a duplicate webhook is a pass, and
       two is a fail. Without a check endpoint, the duplicate test says "Check this yourself".
-3. **Stage 4:** the dashboard, monitoring, load tests and public launch.
+2. **Stage 4:** the dashboard, monitoring, load tests and public launch.

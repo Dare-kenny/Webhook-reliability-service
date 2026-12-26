@@ -1,4 +1,4 @@
-# Design decisions: stage 1
+# Design decisions
 
 Each entry says what was chosen, why, and what it costs.
 
@@ -93,10 +93,63 @@ semaphore caps them at 20, and the dispatcher claims only as many jobs as it has
 
 ## 14. Security in stage 1
 
-- Two separate tokens: one for the Worker, one for the API. Every path except health needs one.
+- The Worker has its own token, which opens only `/internal`. Paths are denied unless listed.
 - Targets on private networks are refused on every attempt, and redirects are not followed.
 - Replies are cut to 1 KB and must finish within 15 seconds.
 - Payloads marked as live, such as Paystack's `data.domain = "live"`, are dropped before storage.
+
+## 15. Sign in with GitHub, then use API keys
+
+The audience is developers, so nearly all have GitHub accounts. We store no passwords and send no
+emails, which removes password resets, leaked password hashes and an email provider. Scripts cannot
+click through a sign-in, so they use API keys.
+
+Users are matched on GitHub's numeric ID. A login can be renamed and then claimed by someone else, who
+would otherwise inherit the account.
+
+**Cost:** nobody can sign in while GitHub is down. API keys keep working. Browser sessions live in memory, so
+users sign in again after the service restarts.
+
+## 16. API keys are stored as SHA-256 hashes
+
+A stolen copy of the database then holds no usable keys. bcrypt is slow on purpose, to protect short
+passwords that can be guessed. A key is 256 random bits, which cannot be guessed, so a fast hash is
+safe and does not slow every request. Keys cannot manage keys, so a leaked one cannot make itself
+permanent. Revoking takes effect on the next request.
+
+## 17. CSRF checks for browser sessions, not for API keys
+
+Browsers attach cookies to requests that other sites trigger, so session requests need a CSRF token.
+They never attach an `Authorization` header by themselves, so key requests do not. A request with a bad
+`Authorization` header gets `401` and never falls back to the session.
+
+## 18. Tenant isolation is a filter in every query
+
+Each endpoint has an owner, and events and deliveries are reached through their endpoint. Every query
+on user data filters by the caller's ID. Someone else's event gets the same `404` as one that does not
+exist, so IDs cannot be probed. A test calls the API as a second user to check this.
+
+**Cost:** a new query that forgets the filter would leak data. Postgres row-level security would guard
+against that, but it needs the user set on every pooled connection, including for background work.
+
+## 19. URL ownership is proved with a file
+
+The user publishes a code at `/.well-known/webhook-reliability.txt`. Without this, anyone could aim the
+service, and later its attack tests, at a stranger's server. The path is at the root, so controlling
+one page on a shared host is not enough. DNS records would also prove ownership but do not work for
+local servers or free hosting subdomains.
+
+Events for an unverified endpoint are kept but not sent, so nothing is lost during setup.
+
+**Cost:** ownership is checked once. If a domain later changes hands, its endpoint stays verified.
+
+## 20. At most 5 deliveries at a time per user
+
+One user's slow server could otherwise hold all 20 slots. The claim query numbers each user's due
+deliveries and takes only those that fit in their share. Two copies of the service claiming at the same
+moment could go slightly over, which is harmless.
+
+**Cost:** the query looks at all due deliveries, so a very large backlog would make claims slower.
 
 ## Known gaps
 
@@ -104,7 +157,6 @@ semaphore caps them at 20, and the dispatcher claims only as many jobs as it has
   hostile DNS server could answer differently each time. Close this before the API is public.
 - **Live data:** the check only catches payloads that state their mode. Provider adapters come in
   stage 3.
-- **Fairness:** one slow endpoint can use all 20 slots. Limits per user belong with accounts in stage 2.
 - **Queue quota:** the Worker accepts any key with the right shape, so someone could use up the daily
   free quota.
 - **Retention:** nothing deletes old events yet, and Neon's free storage is limited.

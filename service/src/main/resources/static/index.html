@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Webhook reliability service</title>
+  <link rel="stylesheet" href="account.css">
+  <script src="account.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Webhook reliability service</h1>
+    <p id="message" role="status"></p>
+
+    <section id="signed-out" hidden>
+      <p>Catch your provider's test webhooks, deliver them to your server with retries, and see every attempt.</p>
+      <a class="action" href="/oauth2/authorization/github">Sign in with GitHub</a>
+      <p class="note">We keep your GitHub ID and username. Use test-mode webhooks only.</p>
+    </section>
+
+    <div id="signed-in" hidden>
+      <p class="who">Signed in as <strong id="login"></strong> <button id="sign-out" class="quiet">Sign out</button></p>
+
+      <section>
+        <h2>Prove you own your server</h2>
+        <p>Make <code id="path"></code> on your server reply with this code. Webhooks are only sent to servers that do.</p>
+        <p><code id="code" class="value"></code></p>
+      </section>
+
+      <section>
+        <h2>API keys</h2>
+        <p>Send a key with each request as <code>Authorization: Bearer YOUR_KEY</code>.</p>
+        <form id="create">
+          <label for="name">Name for the new key</label>
+          <div class="row">
+            <input id="name" name="name" required maxlength="100" autocomplete="off">
+            <button class="action">Create key</button>
+          </div>
+        </form>
+        <div id="created" hidden>
+          <p>Copy this key now. It will not be shown again.</p>
+          <p><code id="new-key" class="value"></code></p>
+        </div>
+        <ul id="keys"></ul>
+        <p id="no-keys" hidden>You have no keys yet. Create one to start using the API.</p>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

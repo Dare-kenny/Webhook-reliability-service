@@ -14,11 +14,11 @@ import org.springframework.validation.annotation.Validated;
 @ConfigurationProperties("webhooks")
 public record WebhookProperties(
 		@NotNull @Size(min = 16) String ingestToken,
-		@NotNull @Size(min = 16) String adminToken,
 		@NotNull @Valid Delivery delivery) {
 
 	public record Delivery(
 			@Min(1) int concurrency,
+			@Min(1) int concurrencyPerUser,
 			@Min(1) int maxAttempts,
 			@NotNull Duration baseDelay,
 			@NotNull Duration maxDelay,

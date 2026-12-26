@@ -17,10 +17,12 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import static io.github.darekenny.webhook_reliability_service.jooq.Tables.API_KEYS;
 import static io.github.darekenny.webhook_reliability_service.jooq.Tables.DELIVERIES;
 import static io.github.darekenny.webhook_reliability_service.jooq.Tables.DELIVERY_ATTEMPTS;
 import static io.github.darekenny.webhook_reliability_service.jooq.Tables.ENDPOINTS;
 import static io.github.darekenny.webhook_reliability_service.jooq.Tables.EVENTS;
+import static io.github.darekenny.webhook_reliability_service.jooq.Tables.USERS;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Plays the part of workers by hand, so a crash can happen at an exact moment. */
@@ -41,14 +43,8 @@ class DeliveryQueueTests {
 
 	@BeforeEach
 	void emptyDatabase() {
-		this.db.truncate(DELIVERY_ATTEMPTS, DELIVERIES, EVENTS, ENDPOINTS).execute();
-		this.endpointId = UUID.randomUUID();
-		this.db.insertInto(ENDPOINTS)
-			.set(ENDPOINTS.ID, this.endpointId)
-			.set(ENDPOINTS.NAME, "test")
-			.set(ENDPOINTS.INGEST_KEY, "key")
-			.set(ENDPOINTS.TARGET_URL, "http://localhost")
-			.execute();
+		this.db.truncate(DELIVERY_ATTEMPTS, DELIVERIES, EVENTS, ENDPOINTS, API_KEYS, USERS).execute();
+		this.endpointId = newEndpoint(1);
 	}
 
 	@Test
@@ -102,7 +98,10 @@ class DeliveryQueueTests {
 			List<UUID> mine = new ArrayList<>();
 			// Empty can mean "all locked right now", so stop only when none are left to claim.
 			while (this.db.fetchExists(DELIVERIES, DELIVERIES.STATUS.eq("PENDING"))) {
-				this.queue.claim(7).forEach(job -> mine.add(job.deliveryId()));
+				for (DeliveryQueue.Job job : this.queue.claim(7)) {
+					mine.add(job.deliveryId());
+					this.queue.finish(job, DeliveryResult.reply(200, "ok")); // Frees the user's share again.
+				}
 			}
 			return mine;
 		};
@@ -115,11 +114,51 @@ class DeliveryQueueTests {
 		assertThat(claimed).hasSize(200).doesNotHaveDuplicates();
 	}
 
+	@Test
+	void oneBusyUserLeavesRoomForOthers() {
+		UUID busy = this.endpointId;
+		for (int i = 0; i < 30; i++) {
+			newDelivery(busy);
+		}
+		UUID other = newDelivery(newEndpoint(2)); // Last in line, behind 30 from the busy user.
+
+		List<DeliveryQueue.Job> first = this.queue.claim(20);
+		assertThat(first).hasSize(6).extracting(DeliveryQueue.Job::deliveryId).contains(other);
+		assertThat(this.queue.claim(20)).as("the busy user's share is in use").isEmpty();
+
+		var done = first.stream().filter(job -> !job.deliveryId().equals(other)).findFirst().orElseThrow();
+		this.queue.finish(done, DeliveryResult.reply(200, "ok"));
+		assertThat(this.queue.claim(20)).hasSize(1);
+	}
+
+	private UUID newEndpoint(long githubId) {
+		UUID userId = UUID.randomUUID();
+		this.db.insertInto(USERS)
+			.set(USERS.ID, userId)
+			.set(USERS.GITHUB_ID, githubId)
+			.set(USERS.GITHUB_LOGIN, "dev")
+			.set(USERS.VERIFICATION_CODE, "code")
+			.execute();
+		UUID id = UUID.randomUUID();
+		this.db.insertInto(ENDPOINTS)
+			.set(ENDPOINTS.ID, id)
+			.set(ENDPOINTS.USER_ID, userId)
+			.set(ENDPOINTS.NAME, "test")
+			.set(ENDPOINTS.INGEST_KEY, "key-" + githubId)
+			.set(ENDPOINTS.TARGET_URL, "http://localhost")
+			.execute();
+		return id;
+	}
+
 	private UUID newDelivery() {
+		return newDelivery(this.endpointId);
+	}
+
+	private UUID newDelivery(UUID endpointId) {
 		UUID eventId = UUID.randomUUID();
 		this.db.insertInto(EVENTS)
 			.set(EVENTS.ID, eventId)
-			.set(EVENTS.ENDPOINT_ID, this.endpointId)
+			.set(EVENTS.ENDPOINT_ID, endpointId)
 			.set(EVENTS.HEADERS, JSONB.valueOf("{}"))
 			.set(EVENTS.BODY, new byte[0])
 			.set(EVENTS.RECEIVED_AT, OffsetDateTime.now())
