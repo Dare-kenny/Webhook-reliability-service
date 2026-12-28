@@ -16,6 +16,7 @@ import org.springframework.validation.annotation.Validated;
 public record WebhookProperties(
 		@NotNull @Size(min = 16) String ingestToken,
 		@NotBlank String secretsKey,
+		@NotBlank String receiveUrl,
 		@NotNull @Valid Attacks attacks,
 		@NotNull @Valid Delivery delivery) {
 

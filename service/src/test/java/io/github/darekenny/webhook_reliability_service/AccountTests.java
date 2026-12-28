@@ -171,13 +171,21 @@ class AccountTests {
 	}
 
 	@Test
-	void accountPageIsPublicAndOtherPathsAreNot() throws Exception {
+	void dashboardPagesArePublicAndOtherPathsAreNot() throws Exception {
 		Browser visitor = new Browser();
-		assertThat(visitor.send("GET", "/", null).body()).contains("Sign in with GitHub");
-		assertThat(visitor.send("GET", "/account.js", null).statusCode()).isEqualTo(200);
-		assertThat(visitor.send("GET", "/account.css", null).statusCode()).isEqualTo(200);
+		// The stand-in files in src/test/resources/static, so that tests do not need the dashboard built.
+		for (String page : java.util.List.of("/", "/servers/new", "/servers/1/setup", "/webhooks/1", "/reports/1",
+				"/account")) {
+			var response = visitor.send("GET", page, null);
+			assertThat(response.body()).as(page).contains("stand-in dashboard");
+			assertThat(response.headers().firstValue("Cache-Control").orElseThrow()).as(page).contains("no-store");
+		}
+		var file = visitor.send("GET", "/assets/stand-in.js", null);
+		assertThat(file.statusCode()).isEqualTo(200);
+		assertThat(file.headers().allValues("Cache-Control")).containsExactly("max-age=31536000, public, immutable");
 		visitor.call("GET", "/api/keys", null, 401);
 		visitor.call("GET", "/actuator/info", null, 401);
+		visitor.call("GET", "/unknown", null, 401);
 	}
 
 	private static long newId() {

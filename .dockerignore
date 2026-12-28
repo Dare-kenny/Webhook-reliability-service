@@ -1,0 +1,8 @@
+# Only what the image needs. This also keeps .env out of the build.
+*
+!service/pom.xml
+!service/src
+service/src/main/resources/static
+!dashboard
+dashboard/node_modules
+dashboard/test

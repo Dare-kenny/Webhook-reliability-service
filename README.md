@@ -6,7 +6,7 @@ with duplicates, forgeries, late and out-of-order events, and reports what it go
 provider that signs with HMAC or a fixed token. See the [project plan](docs/project-plan.md) and the
 [design decisions](docs/design-decisions.md).
 
-**Status:** in progress, stage 3 of 4. Use test-mode data only.
+**Status:** in progress, stage 4 of 4. Use test-mode data only.
 
 ```
 provider -> worker/ (Cloudflare Worker + Queue) -> service/ (Spring Boot + Postgres) -> your handler
@@ -29,7 +29,9 @@ cp .dev.vars.example .dev.vars
 npm run dev                      # Worker and a local queue on :8787
 ```
 
-Open http://localhost:8080, sign in and create an API key. The page also shows your verification code.
+Open http://localhost:8080 and sign in. You can do everything there: see
+[using the service](docs/using-the-service.md#in-the-dashboard). The rest of this section uses the API
+instead, so create an API key on the Account page, which also shows your verification code.
 Start the example handler with it, in another terminal:
 
 ```sh
@@ -80,4 +82,14 @@ For the attack tests, follow [using the service](docs/using-the-service.md#run-t
 ```sh
 cd service && ./mvnw test                      # JDK 21, and Docker for Testcontainers
 cd worker && npm test && npm run typecheck
+cd dashboard && npm install && npm test        # The main journey in Chrome, on a separate copy in Docker
+```
+
+## Work on the dashboard
+
+`docker compose up --build` already includes it. To see changes as you make them, leave that running, sign
+in on port 8080, then open http://localhost:5173:
+
+```sh
+cd dashboard && npm install && npm run dev
 ```

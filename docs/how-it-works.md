@@ -39,7 +39,7 @@ sequenceDiagram
 
 ## Step 1: The developer signs in and registers an endpoint
 
-1. They sign in with GitHub on the account page. The first sign-in creates their account.
+1. They sign in with GitHub on the start page. The first sign-in creates their account.
 2. They create an API key. It is shown once, and only its hash is saved.
 3. They call `POST /api/endpoints` with a name and the URL of their webhook handler.
 4. The service checks that it is a full `http` or `https` URL, then creates a random ingest key.
@@ -146,6 +146,9 @@ minutes late.
 - `POST /api/events/{id}/replay` adds a new delivery for the same event. The old history stays. The
   endpoint must be verified.
 
+The dashboard uses these same requests, with the browser sign-in in place of an API key. It asks again
+every 2 seconds, but only while something is being sent, or when a retry is due.
+
 ## What happens when something breaks
 
 | Failure | Result |
@@ -199,4 +202,4 @@ and 20 in 24 hours.
 
 ## What is planned
 
-**Stage 4:** the dashboard, monitoring, load tests and public launch. None of this is built yet.
+**Stage 4:** the dashboard is built. Monitoring, load tests and the public launch come next.

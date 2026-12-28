@@ -31,3 +31,6 @@ build/
 
 ### VS Code ###
 .vscode/
+
+# Built by dashboard/. See dashboard/vite.config.ts.
+src/main/resources/static/

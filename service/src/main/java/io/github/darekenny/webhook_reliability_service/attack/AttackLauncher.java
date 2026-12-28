@@ -4,6 +4,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import io.github.darekenny.webhook_reliability_service.event.LiveDataCheck;
@@ -94,6 +95,11 @@ public class AttackLauncher {
 				earlier, creditsAfterBoth);
 		Thread.ofVirtual().name("attack-" + runId).start(() -> this.runner.run(job));
 		return runId;
+	}
+
+	/** Callers make sure the endpoint is the user's own. */
+	public Optional<NewRun> lastRequest(UUID endpointId) {
+		return this.runs.lastRequest(endpointId).map(request -> this.json.readValue(request, NewRun.class));
 	}
 
 	private SampleWebhook load(UUID userId, Source source, SampleWebhook.Fields fields) {

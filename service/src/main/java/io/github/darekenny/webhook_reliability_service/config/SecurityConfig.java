@@ -13,6 +13,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -45,14 +46,18 @@ class SecurityConfig {
 			.build();
 	}
 
-	/** Users: an API key for scripts, or a GitHub sign-in for the account page. */
+	/** Users: an API key for scripts, or a GitHub sign-in for the dashboard. */
 	@Bean
 	@Order(2)
 	SecurityFilterChain users(HttpSecurity http, Accounts accounts, ApiKeys keys) {
 		return http
 			.authorizeHttpRequests(requests -> requests.dispatcherTypeMatchers(DispatcherType.ERROR, DispatcherType.FORWARD)
 				.permitAll()
-				.requestMatchers("/", "/index.html", "/account.js", "/account.css", "/actuator/health/**")
+				.requestMatchers("/actuator/health/**")
+				.permitAll()
+				.requestMatchers(HttpMethod.GET, DashboardConfig.PAGES)
+				.permitAll()
+				.requestMatchers(HttpMethod.GET, DashboardConfig.FILES)
 				.permitAll()
 				// A leaked key must not be able to create more keys.
 				.requestMatchers("/api/keys/**")

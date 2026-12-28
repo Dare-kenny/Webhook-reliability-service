@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.UUID;
 
 import io.github.darekenny.webhook_reliability_service.account.ApiKeys;
+import io.github.darekenny.webhook_reliability_service.config.WebhookProperties;
 import io.github.darekenny.webhook_reliability_service.outbound.OwnershipCheck;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -33,12 +34,16 @@ class AccountController {
 
 	private final ApiKeys keys;
 
-	AccountController(DSLContext db, ApiKeys keys) {
+	private final String receiveUrl;
+
+	AccountController(DSLContext db, ApiKeys keys, WebhookProperties properties) {
 		this.db = db;
 		this.keys = keys;
+		this.receiveUrl = properties.receiveUrl();
 	}
 
-	record Me(String login, String verificationCode, String verificationPath) {
+	/** Webhooks go to {@code receiveUrl}, then {@code /in/} and the endpoint's ingest key. */
+	record Me(String login, String verificationCode, String verificationPath, String receiveUrl) {
 	}
 
 	record NewKey(@NotBlank @Size(max = 100) String name) {
@@ -49,7 +54,7 @@ class AccountController {
 		return this.db.select(USERS.GITHUB_LOGIN, USERS.VERIFICATION_CODE)
 			.from(USERS)
 			.where(USERS.ID.eq(userId))
-			.fetchSingle(r -> new Me(r.value1(), r.value2(), OwnershipCheck.PATH));
+			.fetchSingle(r -> new Me(r.value1(), r.value2(), OwnershipCheck.PATH, this.receiveUrl));
 	}
 
 	@GetMapping("/keys")

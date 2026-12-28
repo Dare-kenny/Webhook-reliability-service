@@ -37,12 +37,12 @@ Update this section as work moves forward.
 - Built: stage 3 (attack tests for any provider, check endpoint, report), on attack-tests.
   Committed, not deployed. Needs SECRETS_KEY in the environment.
 - In progress: stage 4 (dashboard, monitoring, load tests, launch), on dashboard-implementation, as
-  approved in docs/stage-4-plan.md. Step 1 (API gaps) is committed. Next: step 2, the
-  dashboard.
+  approved in docs/stage-4-plan.md. Step 1 (API gaps) is committed. Step 2 (dashboard,
+  in dashboard/) is committed. In progress: step 3, safety before launch.
 - Dashboard look, from the owner: React, one solid colour, no gradients, no purple, no matching cards,
   no italics.
 - The service must work with any payment provider. Attack tests use signature settings chosen by the
   developer. Provider names appear only as presets, never in samples or core code.
 - Design: docs/design-decisions.md. The stage 1 schema was rebuilt from the plan because the approved
   one was not saved in the repo, so the owner should check V1__stage_1.sql before the first deploy.
-- Later: deploy to Neon, Render and Cloudflare.
+- Later: deploy to Neon, Render and Cloudflare. RECEIVE_URL on Render must be the Worker's address.

@@ -14,7 +14,9 @@ services:
       retries: 15
 
   service:
-    build: service
+    build:
+      context: .
+      dockerfile: service/Dockerfile
     depends_on:
       db: { condition: service_healthy }
     environment:

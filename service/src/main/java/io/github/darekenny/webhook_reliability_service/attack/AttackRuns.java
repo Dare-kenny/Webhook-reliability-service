@@ -145,6 +145,15 @@ public class AttackRuns {
 					run.getStartedAt(), run.getFinishedAt(), results(runId)));
 	}
 
+	Optional<String> lastRequest(UUID endpointId) {
+		return this.db.select(ATTACK_RUNS.REQUEST)
+			.from(ATTACK_RUNS)
+			.where(ATTACK_RUNS.ENDPOINT_ID.eq(endpointId))
+			.orderBy(ATTACK_RUNS.STARTED_AT.desc())
+			.limit(1)
+			.fetchOptional(row -> row.value1().data());
+	}
+
 	/** Callers make sure the endpoint is the user's own. */
 	public List<Summary> newest(UUID endpointId) {
 		return this.db

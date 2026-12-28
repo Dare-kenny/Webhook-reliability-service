@@ -59,8 +59,11 @@ class AttackController {
 	record StartedRun(UUID id) {
 	}
 
-	/** Each part is null until it has been saved. The secrets are left out. */
-	record TestSetup(SignatureScheme signature, String checkUrl) {
+	/**
+	 * Each part is null until it has been saved. The secrets are left out. {@code lastRequest} is what the
+	 * newest run was started with, so that the same tests can be run again after a fix.
+	 */
+	record TestSetup(SignatureScheme signature, String checkUrl, AttackLauncher.NewRun lastRequest) {
 	}
 
 	@GetMapping("/signature-presets")
@@ -71,7 +74,8 @@ class AttackController {
 	@GetMapping("/endpoints/{id}/test-setup")
 	TestSetup testSetup(@CurrentUser UUID userId, @PathVariable UUID id) {
 		endpoint(userId, id);
-		return new TestSetup(this.settings.savedScheme(id).orElse(null), this.settings.savedCheckUrl(id).orElse(null));
+		return new TestSetup(this.settings.savedScheme(id).orElse(null), this.settings.savedCheckUrl(id).orElse(null),
+				this.launcher.lastRequest(id).orElse(null));
 	}
 
 	@PutMapping("/endpoints/{id}/signature")

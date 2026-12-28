@@ -257,6 +257,43 @@ The dashboard asks for an event's history every 2 seconds while a delivery is in
 be over 100 KB and never changes, so it has its own request. Bytes that are not valid text are returned
 as base64, because converting them to text would change them.
 
+## 34. The Java service serves the dashboard
+
+React becomes plain files, which are built into the same Docker image. With one address, the sign-in
+cookie and its protection against other sites work as they are, and there is one thing to deploy. The
+image is built from the project's root folder, because it needs both `dashboard/` and `service/`.
+
+- Files in `assets/` have a hash of their content in the name, so browsers keep them for a year. The page
+  itself is never kept, so a new version shows at once.
+- Page addresses are listed in `DashboardConfig`. Any other address is still refused by default.
+
+**Cost:** the first visit after a quiet period waits for Render to wake up.
+
+## 35. The dashboard asks only while something is happening
+
+It asks every 2 seconds while a webhook is being sent or tests are running, and only in an open tab. A
+retry can be an hour away, so the page waits until it is due. Asking all the time would keep Render and
+Neon awake and use up the free hours. New webhooks do not appear by themselves, so there is a button to
+check for them.
+
+## 36. Webhook content is shown as text, with every digit
+
+React never treats the content as part of the page, so code hidden in a webhook does not run. The
+browser test sends one to prove it. JavaScript cannot hold long numbers exactly, so the page adds line
+breaks to the original text instead of reading it as JSON and writing it out again.
+
+## 37. The last test choices come from the last run
+
+A run already saves what it was started with, so `test-setup` returns the newest one and the form fills
+itself in. That makes "fix, then test again" one click, with no new table.
+
+## 38. The browser test uses the real service
+
+It runs the Docker image, a stand-in for GitHub and the example shop, with its own database. It found
+that the webhook page never refreshed, which tests of single parts would have missed. It sends webhooks
+to the service directly, because the Worker has its own tests. It uses the Chrome that is already
+installed, so there is no separate browser to download.
+
 ## Known gaps
 
 - **Live data:** the check only catches payloads that state their mode. Attack tests also need the

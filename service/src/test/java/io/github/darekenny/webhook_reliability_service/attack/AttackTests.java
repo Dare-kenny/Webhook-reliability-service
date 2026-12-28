@@ -261,7 +261,8 @@ class AttackTests {
 	void showsSavedSetupWithoutSecrets() throws Exception {
 		verify();
 		JsonNode empty = call("GET", this.endpoint + "/test-setup", this.key, null, 200);
-		assertThat(empty.path("signature").isNull() && empty.path("checkUrl").isNull()).isTrue();
+		assertThat(empty.path("signature").isNull() && empty.path("checkUrl").isNull()
+				&& empty.path("lastRequest").isNull()).isTrue();
 		assertThat(endpointFlags()).containsExactly(false, false);
 
 		String secret = call("PUT", this.endpoint + "/signature", this.key, SCHEME, 200).path("secret").stringValue();
@@ -288,6 +289,9 @@ class AttackTests {
 		assertThat(runs.path(0).path("passed").intValue()).isEqualTo(6);
 		assertThat(runs.path(0).path("failed").intValue()).isEqualTo(2);
 		assertThat(runs.path(0).path("skipped").intValue()).isZero();
+		JsonNode last = call("GET", this.endpoint + "/test-setup", this.key, null, 200).path("lastRequest");
+		assertThat(last.path("referencePath").stringValue()).isEqualTo("/data/reference");
+		assertThat(last.path("event").path("body").stringValue()).isEqualTo(PAID);
 
 		call("DELETE", this.endpoint, this.key, null, 204);
 		call("GET", "/api/attack-runs/" + id, this.key, null, 404);

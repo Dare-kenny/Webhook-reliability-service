@@ -191,7 +191,7 @@ class AttackRunner {
 		byte[] body = job.event().fresh(reference);
 		Optional<byte[]> changed = job.event().withLargerAmount(body);
 		if (changed.isEmpty()) {
-			return Verdict.skipped("Set amountPath to a number in the webhook to run this test");
+			return Verdict.skipped("To run this test, choose an amount field (amountPath) that holds a number");
 		}
 		Webhook webhook = new Webhook(signed(job, job.event(), body).headers(), changed.get());
 		return forged(job, reference, webhook, "Compute the signature from the exact bytes that arrived");
@@ -201,7 +201,7 @@ class AttackRunner {
 		String reference = TestReference.next();
 		Optional<byte[]> body = job.event().dated(reference, LATE_BY);
 		if (body.isEmpty()) {
-			return Verdict.skipped("Set datePath to a date in the webhook to run this test. "
+			return Verdict.skipped("To run this test, choose a date field (datePath). "
 					+ "ISO dates and Unix times are understood");
 		}
 		Request request = send(job, reference, signed(job, job.event(), body.get()));
@@ -213,7 +213,7 @@ class AttackRunner {
 
 	private Verdict wrongOrder(Job job) throws InterruptedException {
 		if (job.earlier() == null) {
-			return Verdict.skipped("Give an earlierEvent to run this test");
+			return Verdict.skipped("To run this test, add the webhook that should have come first (earlierEvent)");
 		}
 		String reference = TestReference.next();
 		List<Request> requests = List.of(

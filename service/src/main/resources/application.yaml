@@ -39,6 +39,11 @@ server:
   shutdown: graceful
   # Render ends HTTPS in front of the service. Without this, GitHub would be given an http:// address.
   forward-headers-strategy: native
+  compression:
+    enabled: true
+    # Only the dashboard's own files. Replies that hold secrets stay uncompressed, because their size
+    # could then give the secret away.
+    mime-types: text/html,text/css,text/javascript
   servlet:
     session:
       cookie:
@@ -56,6 +61,8 @@ webhooks:
   # Encrypts the signing secrets in the database. 32 random bytes in base64: openssl rand -base64 32
   # Losing it makes the saved secrets unreadable. No default, like the token above.
   secrets-key: ${SECRETS_KEY}
+  # The Worker's public address. The dashboard shows it, so users know where to send webhooks.
+  receive-url: ${RECEIVE_URL:http://localhost:8787}
   attacks:
     # Many handlers reply first and credit later, so each test watches this long.
     credit-wait: 10s

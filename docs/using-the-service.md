@@ -25,10 +25,28 @@ Use **test-mode** webhooks only.
 | 6 | Fix your code and replay the event | The same webhook again, without another payment | Built |
 | 7 | Run the attack tests | A pass/fail report on your handler | Built |
 
-The service is not hosted yet, and there is no dashboard until stage 4. For now you run it on your own
-machine and use its API.
+The service is not hosted yet, so for now you run it on your own machine. Everything can be done in the
+dashboard or with the API.
 
-## Try it today
+## In the dashboard
+
+Follow "Run it locally" in the [README](../README.md), then open http://localhost:8080 and sign in with
+GitHub. You do not need an API key.
+
+1. **Add a server.** Give the address on your own server that receives webhooks. The page then shows a
+   code for your server to publish, and checks it.
+2. **Copy the webhook address** it gives you. On the hosted version, this goes in your provider's test
+   dashboard. On your own machine, send a webhook yourself, as in [step 4](#4-send-a-test-webhook) below.
+3. **Webhooks** lists what arrived. Open one to see its content, every try and what your server
+   answered. **Send again** delivers it once more.
+4. **Test setup** asks how your provider signs webhooks, and where to ask how many times a payment was
+   credited. Each gives you a secret for your test server, shown once.
+5. **Tests** sends the difficult webhooks, then shows a report. After fixing your code, run them again:
+   your choices are filled in from last time.
+
+The rest of this guide does the same with the API.
+
+## With the API
 
 You need Docker, Node 22.19 or later, a GitHub account, and a webhook handler running on your machine.
 If you have no handler yet, use the one in `examples/handler.mjs`. The commands
