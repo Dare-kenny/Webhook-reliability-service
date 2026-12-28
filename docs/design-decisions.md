@@ -361,9 +361,20 @@ and Cloudflare already keep are enough.
 hundred waiting for an hour is a problem, and a hundred waiting for a second is not. Webhooks waiting for a
 planned retry are counted apart, because those mean that a developer's server is failing, not ours.
 
+## 44. The load test checks every webhook by its ID
+
+Comparing totals could hide one lost webhook behind one that arrived twice. So k6 gives each webhook an ID that
+can be worked out again, and the test compares the list sent with the list received.
+
+The service is killed with `SIGKILL`, which gives it no chance to finish or tidy up, like a power cut. A
+normal stop would test only the easy case. Results are in [load-tests.md](load-tests.md).
+
+**Cost:** the tests skip Cloudflare, because its local copy says nothing about the real one.
+
 ## Known gaps
 
 - **Live data:** the check only catches payloads that state their mode. Attack tests also need the
   developer to confirm that the target is a test server.
+- **Long waiting lists:** deliveries slow down when thousands are waiting (see 20 and load-tests.md).
 - **Daily quota:** there is no daily limit per user (see 41), and refused requests still count towards
   Cloudflare's 100,000 a day.

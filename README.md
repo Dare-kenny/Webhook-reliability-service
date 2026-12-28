@@ -83,7 +83,11 @@ For the attack tests, follow [using the service](docs/using-the-service.md#run-t
 cd service && ./mvnw test                      # JDK 21, and Docker for Testcontainers
 cd worker && npm test && npm run typecheck
 cd dashboard && npm install && npm test        # The main journey in Chrome, on a separate copy in Docker
+node loadtest/run.mjs                          # Heavy traffic and crashes, about 5 minutes
 ```
+
+In the last load test the service kept up with 400 webhooks a second on a laptop, and lost none when it was
+killed twice while busy. See [the results](docs/load-tests.md).
 
 ## See the charts
 

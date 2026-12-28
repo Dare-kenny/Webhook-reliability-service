@@ -1,6 +1,6 @@
 # Stage 4 plan: dashboard, monitoring, load tests and launch
 
-Status: **approved**. Branch: `dashboard-implementation`. Steps 1 to 4 are built.
+Status: **approved**. Branch: `dashboard-implementation`. Steps 1 to 5 are built.
 
 ## Goal
 
