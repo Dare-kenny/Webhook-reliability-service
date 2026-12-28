@@ -51,14 +51,31 @@ flowchart LR
 
 Render's free service sleeps, so Cloudflare accepts and holds events until the Java service wakes. Deliveries may be late. An event could still be lost if the Java service stays down for more than 24 hours.
 
-| Part | Free option | Main limit |
-| --- | --- | --- |
-| Receiving events | [Cloudflare Workers](https://developers.cloudflare.com/workers/platform/pricing/) | 100,000 requests a day |
-| Queue | [Cloudflare Queues](https://developers.cloudflare.com/workers/platform/pricing/) | 10,000 operations a day, roughly 3,000 events |
-| Main service (Java 21, Spring Boot) | [Render](https://render.com/docs/free) | Sleeps after 15 idle minutes, takes about a minute to wake |
-| Database | [Neon Postgres](https://neon.com/faqs/free-plan-limits-and-quotas) | 1 GB of storage per project |
+Checked against each tool's own pages on 28 December 2026.
 
-The 3,000 figure is an estimate based on about three queue operations per event. Higher load can be shown with k6 on a laptop.
+| Part | Free option | Main limit | If the limit is reached |
+| --- | --- | --- | --- |
+| Receiving webhooks | [Cloudflare Workers](https://developers.cloudflare.com/workers/platform/limits/) | 100,000 requests a day | Errors until midnight UTC |
+| Limit per address | [Cloudflare Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/) | 100,000 requests a day | Errors until midnight UTC |
+| Queue | [Cloudflare Queues](https://developers.cloudflare.com/queues/platform/pricing/) | 10,000 operations a day, roughly 3,300 webhooks | Not stated |
+| Wake-up call | [Cloudflare Cron Triggers](https://developers.cloudflare.com/workers/platform/limits/) | 5. We use 1 | Does not apply |
+| Java service | [Render](https://render.com/docs/free) | 750 hours and [5 GB sent](https://render.com/pricing) a month | Paused until next month, if no payment card was added |
+| Database | [Neon Postgres](https://neon.com/docs/introduction/plans) | 1 GB, and 100 CU-hours a month (400 hours at the smallest size) | Paused, or refuses new data. No card needed |
+
+The 3,300 figure is an estimate based on three queue operations for each webhook. By our estimate, waking
+every 30 minutes uses about 400 of Render's 750 hours and 260 of Neon's 400, before any real use.
+
+These run on your own computer or on GitHub:
+
+| Tool | Why it is free |
+| --- | --- |
+| [Docker Desktop](https://docs.docker.com/subscription/desktop-license/) | Free for personal use and non-commercial open source projects |
+| [Prometheus](https://github.com/prometheus/prometheus), [Grafana](https://github.com/grafana/grafana), [k6](https://github.com/grafana/k6) | Open source. We do not use their paid cloud versions |
+| [jOOQ](https://www.jooq.org/download/) | The Open Source Edition is free and supports the latest Postgres |
+| [Flyway](https://www.red-gate.com/products/flyway/editions/) | The Community edition is free for individual developers |
+| [GitHub Actions](https://docs.github.com/en/billing/concepts/product-billing/github-actions) | Free for public repositories |
+
+Higher load can be shown with k6 on a laptop.
 
 **Accept test-mode data only at first.** Live webhooks contain real customer details, which bring legal and security duties.
 

@@ -23,7 +23,8 @@ The owner is a backend developer (Java, Spring Boot, NestJS).
 - Don't use em dashes in documents.
 - Write this fresh. Don't copy code from the owner's company project.
 - Explain each design decision so the owner can defend it in an interview.
-- Everything must be free, and it must be possible to run it all locally.
+- Everything must be free, and it must be possible to run it all locally. Before building on a hosted
+  tool or feature, find its official page saying it is free, and add it to docs/project-plan.md.
 - Accept test-mode webhook data only.
 
 ## Status
@@ -35,10 +36,11 @@ Update this section as work moves forward.
 - Built: stage 2 (accounts, tenant isolation, URL ownership, per-user limits), on
   creating-User-Accounts. Committed, not deployed. Uses GitHub sign-in with API keys, as approved.
 - Built: stage 3 (attack tests for any provider, check endpoint, report), on attack-tests.
-  Committed, not deployed. Needs SECRETS_KEY in the environment.
+  Committed, not deployed. Needs SECRETS_KEY and INGEST_KEY_SECRET in the environment.
 - In progress: stage 4 (dashboard, monitoring, load tests, launch), on dashboard-implementation, as
   approved in docs/stage-4-plan.md. Step 1 (API gaps) is committed. Step 2 (dashboard,
-  in dashboard/) is committed. In progress: step 3, safety before launch.
+  in dashboard/) is committed. Step 3 (safety before
+  launch) is committed. In progress: step 4, monitoring.
 - Dashboard look, from the owner: React, one solid colour, no gradients, no purple, no matching cards,
   no italics.
 - The service must work with any payment provider. Attack tests use signature settings chosen by the
@@ -46,3 +48,4 @@ Update this section as work moves forward.
 - Design: docs/design-decisions.md. The stage 1 schema was rebuilt from the plan because the approved
   one was not saved in the repo, so the owner should check V1__stage_1.sql before the first deploy.
 - Later: deploy to Neon, Render and Cloudflare. RECEIVE_URL on Render must be the Worker's address.
+  INGEST_KEY_SECRET must be the same in Render and the Worker, and never change after launch.

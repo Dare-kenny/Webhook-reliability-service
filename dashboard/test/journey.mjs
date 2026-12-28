@@ -130,6 +130,7 @@ try {
   assert.match(address, /^http:\/\/localhost:8787\/in\/[\w-]{32}$/);
   await follow("Go to its webhooks");
   await sees("None have arrived yet");
+  await sees("Webhooks are deleted after 30 days.");
   await look("no-webhooks");
 
   // The shop has no signing secret yet, so it answers 401 and the delivery is tried again.

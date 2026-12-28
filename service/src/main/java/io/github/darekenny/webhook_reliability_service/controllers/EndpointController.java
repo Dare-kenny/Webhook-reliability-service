@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-import io.github.darekenny.webhook_reliability_service.account.RandomText;
+import io.github.darekenny.webhook_reliability_service.event.IngestKeys;
 import io.github.darekenny.webhook_reliability_service.outbound.OwnershipCheck;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -52,9 +52,12 @@ class EndpointController {
 
 	private final OwnershipCheck ownership;
 
-	EndpointController(DSLContext db, OwnershipCheck ownership) {
+	private final IngestKeys ingestKeys;
+
+	EndpointController(DSLContext db, OwnershipCheck ownership, IngestKeys ingestKeys) {
 		this.db = db;
 		this.ownership = ownership;
+		this.ingestKeys = ingestKeys;
 	}
 
 	record NewEndpoint(@NotBlank @Size(max = 100) String name, @NotBlank @Size(max = 2000) String targetUrl) {
@@ -79,7 +82,7 @@ class EndpointController {
 			.set(ENDPOINTS.ID, UUID.randomUUID())
 			.set(ENDPOINTS.USER_ID, userId)
 			.set(ENDPOINTS.NAME, request.name())
-			.set(ENDPOINTS.INGEST_KEY, RandomText.ofBytes(24))
+			.set(ENDPOINTS.INGEST_KEY, this.ingestKeys.create())
 			.set(ENDPOINTS.TARGET_URL, request.targetUrl())
 			.returningResult(COLUMNS)
 			.fetchSingleInto(Endpoint.class);

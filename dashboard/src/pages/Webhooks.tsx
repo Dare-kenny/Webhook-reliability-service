@@ -51,6 +51,7 @@ export function Webhooks({ me, server }: { me: Me; server: Server }) {
           Check for new ones
         </button>
       </div>
+      <p className="hint">Webhooks are deleted after 30 days.</p>
       <Problem error={error} />
       {webhooks.length === 0 ? (
         <div className="empty">

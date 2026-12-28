@@ -4,7 +4,8 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   "observability": { "enabled": true },
-  // Set this to the Render URL before deploying. INGEST_TOKEN is a secret: wrangler secret put INGEST_TOKEN
+  // Set this to the Render URL before deploying. INGEST_TOKEN and INGEST_KEY_SECRET are secrets, with the
+  // same values as in the Java service: wrangler secret put INGEST_TOKEN
   "vars": { "SERVICE_URL": "http://localhost:8080" },
   "queues": {
     "producers": [{ "queue": "webhook-events", "binding": "EVENTS" }],
@@ -18,6 +19,9 @@
       }
     ]
   },
+  // Counts each key's webhooks. The free plan allows only the SQLite kind of Durable Object.
+  "durable_objects": { "bindings": [{ "name": "KEY_LIMIT", "class_name": "KeyLimit" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["KeyLimit"] }],
   // Wakes the sleeping service so that retries that came due get sent.
   "triggers": { "crons": ["*/30 * * * *"] }
 }

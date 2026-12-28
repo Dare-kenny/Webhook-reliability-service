@@ -32,7 +32,7 @@ class SecretBoxTests {
 	private static SecretBox box(int fill) {
 		byte[] key = new byte[32];
 		java.util.Arrays.fill(key, (byte) fill);
-		return new SecretBox(new WebhookProperties("unused", Base64.getEncoder().encodeToString(key), "unused",
+		return new SecretBox(new WebhookProperties("unused", "unused", Base64.getEncoder().encodeToString(key), "unused",
 				new WebhookProperties.Attacks(Duration.ZERO, 1), null));
 	}
 

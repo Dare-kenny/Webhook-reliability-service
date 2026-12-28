@@ -58,6 +58,9 @@ management:
 webhooks:
   # Shared with the Cloudflare Worker. No default: the service refuses to start without it.
   ingest-token: ${INGEST_TOKEN}
+  # Signs the keys in receiving addresses. The Worker has the same value and refuses keys without the
+  # signature, so changing it stops every address already given out. No default, like the token above.
+  ingest-key-secret: ${INGEST_KEY_SECRET}
   # Encrypts the signing secrets in the database. 32 random bytes in base64: openssl rand -base64 32
   # Losing it makes the saved secrets unreadable. No default, like the token above.
   secrets-key: ${SECRETS_KEY}

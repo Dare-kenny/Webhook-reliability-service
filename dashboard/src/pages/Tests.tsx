@@ -39,6 +39,7 @@ export function Tests({ server }: { server: Server }) {
       {runs.length > 0 ? (
         <>
           <h2>Past runs</h2>
+          <p className="hint">Reports are deleted after 30 days.</p>
           <table>
             <thead>
               <tr>

@@ -1,6 +1,6 @@
 # Stage 4 plan: dashboard, monitoring, load tests and launch
 
-Status: **approved**. Branch: `dashboard-implementation`. Steps 1 and 2 are built.
+Status: **approved**. Branch: `dashboard-implementation`. Steps 1 to 3 are built.
 
 ## Goal
 
@@ -139,7 +139,8 @@ These close the gaps listed in the design decisions.
   check without a database. The length stays the same. Existing local test keys stop working, which is
   fine because nothing is deployed.
 - **Limit each key.** A real key could still be flooded, so the Worker also limits how many webhooks each
-  key can send per minute. Cloudflare's free options for this will be confirmed first.
+  key can send per minute. It uses a Durable Object, which
+  Cloudflare's free plan includes.
 
 ## 4. Monitoring
 
@@ -187,7 +188,8 @@ I prepare the files and exact steps. You create the accounts, enter the secrets,
 
 1. Check `V1__stage_1.sql`, because changing it is hard after the first deploy.
 2. Automatic checks on GitHub (free for public projects): every push runs the tests.
-3. Neon database, then the Java service on Render, then the Cloudflare Worker.
+3. Neon database, then the Java service on Render, then the Cloudflare Worker. Do not add a
+   payment card to Render, so that it can only pause the service and never charge.
 4. A second GitHub sign-in app for the online address. The local one stays as it is.
 5. Try the whole journey online with the practice shop before telling anyone.
 6. A short privacy note: what is kept, for how long, and that only test webhooks are allowed.

@@ -28,7 +28,9 @@ export function Start() {
         <a className="button" href="/oauth2/authorization/github">
           Sign in with GitHub
         </a>
-        <p className="hint">We keep your GitHub ID and username. Use test-mode webhooks only.</p>
+        <p className="hint">
+          We keep your GitHub ID and username. Webhooks and reports are deleted after 30 days. Use test-mode webhooks only.
+        </p>
       </div>
       <figure>
         <Timeline moments={EXAMPLE} />

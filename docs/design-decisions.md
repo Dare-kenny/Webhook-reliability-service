@@ -8,7 +8,7 @@ Render's free service sleeps and takes about a minute to wake. A provider would 
 Worker replies as soon as the event is in Cloudflare's queue, and the queue keeps trying the service.
 
 **Cost:** an event is lost if the service is down for the queue's full 24 hours. The Worker cannot
-look up ingest keys, so events with an unknown key are only dropped later, by the service.
+look up ingest keys, so it only checks that the service made them (see 40).
 
 ## 2. The Worker creates the event ID
 
@@ -294,10 +294,54 @@ that the webhook page never refreshed, which tests of single parts would have mi
 to the service directly, because the Worker has its own tests. It uses the Chrome that is already
 installed, so there is no separate browser to download.
 
+## 39. Webhooks and reports are deleted after 30 days
+
+Neon's free storage is small, and nobody needs an old test webhook. The cleanup runs one minute after the
+service starts, and daily if it stays up. A fixed time, such as 3 am, could pass every day while Render
+has the service stopped.
+
+- It deletes 500 at a time, each in its own transaction, so locks are short and a restart loses little.
+- Deliveries, attempts and results go with them, because the foreign keys cascade (see 31).
+- An event that is still being delivered is kept until that ends, so a long outage cannot delete a
+  webhook that was never sent.
+- An index on the time of storage finds old events without reading the whole table.
+
+**Cost:** the 30 days are written in the Java code and in the dashboard's text, so a change needs both.
+
+## 40. Receiving addresses carry a signature
+
+The Worker must refuse made-up keys, but it cannot ask the database, which may be asleep. So a key is 16
+random bytes followed by 8 bytes of their HMAC-SHA256, made with a secret that only the service and the
+Worker know. The Worker works out the signature again and compares.
+
+- 8 bytes is a short signature, but each guess needs a request. There are 2^64 possibilities and the free
+  plan stops at 100,000 requests a day.
+- The secret is separate from `INGEST_TOKEN`, so that token can be replaced without breaking every
+  address already given to a payment provider.
+- If the secret is missing, the Worker accepts nothing. An empty secret is one that anybody can sign with.
+- One test key is in both the Java and the Worker tests, so the two sides cannot drift apart.
+
+**Cost:** a signature cannot be taken back. The key of a deleted endpoint still reaches the queue, and the
+service drops the event later. Changing the secret breaks every address at once.
+
+## 41. Each key can send 30 webhooks a minute
+
+A real key could still be flooded, so the Worker counts per key and answers `429` when there are too many.
+Payment providers send again later, and a developer testing by hand stays far below 30. Counting in
+Postgres would wake the database for every webhook.
+
+The count is kept in a Cloudflare Durable Object: a small object with its own storage, one for each key.
+There is only one per key in the world, so the count is exact. Cloudflare also has a simpler rate limit
+feature, but its pages do not say that the free plan includes it. They do say so for Durable Objects,
+with 100,000 requests a day, which is as many as the Worker itself can receive.
+
+**Cost:** one more step for each webhook. It also slows abuse but does not end it: the free queue has room
+for about 3,300 webhooks a day, which one key could use in about 2 hours. The same object could enforce a
+daily limit if that happens.
+
 ## Known gaps
 
 - **Live data:** the check only catches payloads that state their mode. Attack tests also need the
   developer to confirm that the target is a test server.
-- **Queue quota:** the Worker accepts any key with the right shape, so someone could use up the daily
-  free quota.
-- **Retention:** nothing deletes old events or attack runs yet, and Neon's free storage is limited.
+- **Daily quota:** there is no daily limit per user (see 41), and refused requests still count towards
+  Cloudflare's 100,000 a day.

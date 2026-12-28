@@ -1,7 +1,7 @@
 # How the service works, step by step
 
 This follows one test webhook from the payment provider to a developer's server. The attack
-tests are described after step 8, and the last section covers what is planned.
+tests are described after step 9, and the last section covers what is planned.
 
 For the reasons behind each choice, see [design-decisions.md](design-decisions.md).
 
@@ -42,7 +42,8 @@ sequenceDiagram
 1. They sign in with GitHub on the start page. The first sign-in creates their account.
 2. They create an API key. It is shown once, and only its hash is saved.
 3. They call `POST /api/endpoints` with a name and the URL of their webhook handler.
-4. The service checks that it is a full `http` or `https` URL, then creates a random ingest key.
+4. The service checks that it is a full `http` or `https` URL, then creates an ingest key: random bytes
+   and a short signature.
 5. They publish their verification code on their server at `/.well-known/webhook-reliability.txt`, then
    call `POST /api/endpoints/{id}/verify`. The service fetches that file and looks for the code.
 6. The developer builds their receiving URL from the key: `https://<worker address>/in/<ingestKey>`.
@@ -54,15 +55,16 @@ Managing API keys needs the browser sign-in, so a leaked key cannot create more 
 ## Step 2: The Worker receives the webhook
 
 1. The provider sends a `POST` to the receiving URL.
-2. The Worker checks the shape of the key and that the event fits in a queue message (about 120 KB
-   once encoded).
+2. The Worker checks the signature in the key, that the key has sent at most 30 webhooks this minute,
+   and that the event fits in a queue message (about 120 KB once encoded).
 3. It creates an event ID, notes the time, and keeps the headers and the exact body bytes.
 4. It puts the event in the Cloudflare Queue, then replies `200` with the event ID.
 
 | Problem | Reply to the provider |
 | --- | --- |
-| The key has the wrong shape | `404` |
+| The service did not make this key | `404` |
 | The request is not a `POST` | `405` |
+| The key has sent more than 30 webhooks in a minute | `429`, so the provider knows to send it again |
 | The webhook is too large | `413` |
 | The queue is unavailable | `503`, so the provider knows to send it again |
 
@@ -86,7 +88,7 @@ It checks the event, then returns one of four outcomes:
 | --- | --- |
 | `STORED` | The event and a `PENDING` delivery were saved in one transaction. If the endpoint is not verified yet, only the event is saved |
 | `DUPLICATE` | The queue sent the same event ID twice, so the second copy was ignored |
-| `UNKNOWN_KEY` | No endpoint has this ingest key, so the event was dropped |
+| `UNKNOWN_KEY` | The endpoint with this ingest key was deleted, so the event was dropped |
 | `LIVE_DATA_REJECTED` | The payload says it is live data, so it was dropped |
 
 All four return `200`, which tells the Worker to remove the event from the queue. For a stored event,
@@ -148,6 +150,11 @@ minutes late.
 
 The dashboard uses these same requests, with the browser sign-in in place of an API key. It asks again
 every 2 seconds, but only while something is being sent, or when a retry is due.
+
+## Step 9: Old data is deleted
+
+Webhooks and test reports are deleted after 30 days. The service looks for them one minute after it
+starts, then once a day if it stays up. A webhook that is still being delivered is kept until that ends.
 
 ## What happens when something breaks
 

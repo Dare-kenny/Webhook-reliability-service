@@ -44,6 +44,9 @@ GitHub. You do not need an API key.
 5. **Tests** sends the difficult webhooks, then shows a report. After fixing your code, run them again:
    your choices are filled in from last time.
 
+Webhooks and reports are deleted after 30 days. Each webhook address accepts 30 webhooks a minute. Above
+that it answers `429`, and most providers send the webhook again later.
+
 The rest of this guide does the same with the API.
 
 ## With the API

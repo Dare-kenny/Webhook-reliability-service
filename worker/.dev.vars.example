@@ -1,1 +1,2 @@
 INGEST_TOKEN=local-ingest-token-change-me
+INGEST_KEY_SECRET=local-ingest-key-secret-change-me
