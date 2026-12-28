@@ -36,7 +36,11 @@ Update this section as work moves forward.
   creating-User-Accounts. Committed, not deployed. Uses GitHub sign-in with API keys, as approved.
 - Built: stage 3 (attack tests for any provider, check endpoint, report), on attack-tests.
   Committed, not deployed. Needs SECRETS_KEY in the environment.
-- Next: owner review of stage 3, then stage 4 (dashboard, monitoring, load tests, launch).
+- In progress: stage 4 (dashboard, monitoring, load tests, launch), on dashboard-implementation, as
+  approved in docs/stage-4-plan.md. Step 1 (API gaps) is committed. Next: step 2, the
+  dashboard.
+- Dashboard look, from the owner: React, one solid colour, no gradients, no purple, no matching cards,
+  no italics.
 - The service must work with any payment provider. Attack tests use signature settings chosen by the
   developer. Provider names appear only as presets, never in samples or core code.
 - Design: docs/design-decisions.md. The stage 1 schema was rebuilt from the plan because the approved

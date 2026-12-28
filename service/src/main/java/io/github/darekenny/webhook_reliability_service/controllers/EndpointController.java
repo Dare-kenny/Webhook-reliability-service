@@ -13,8 +13,11 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import org.jooq.DSLContext;
 import org.jooq.SelectField;
+import org.jooq.impl.DSL;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -23,7 +26,10 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import static io.github.darekenny.webhook_reliability_service.jooq.Tables.ATTACK_RUNS;
+import static io.github.darekenny.webhook_reliability_service.jooq.Tables.CHECK_SETTINGS;
 import static io.github.darekenny.webhook_reliability_service.jooq.Tables.ENDPOINTS;
+import static io.github.darekenny.webhook_reliability_service.jooq.Tables.SIGNATURE_SETTINGS;
 import static io.github.darekenny.webhook_reliability_service.jooq.Tables.USERS;
 
 @RestController
@@ -34,7 +40,13 @@ class EndpointController {
 
 	/** In the order of the Endpoint record. Leaves out user_id. */
 	private static final List<SelectField<?>> COLUMNS = List.of(ENDPOINTS.ID, ENDPOINTS.NAME, ENDPOINTS.INGEST_KEY,
-			ENDPOINTS.TARGET_URL, ENDPOINTS.VERIFIED_AT, ENDPOINTS.CREATED_AT);
+			ENDPOINTS.TARGET_URL, ENDPOINTS.VERIFIED_AT, ENDPOINTS.CREATED_AT,
+			DSL.field(DSL.exists(DSL.selectOne()
+				.from(SIGNATURE_SETTINGS)
+				.where(SIGNATURE_SETTINGS.ENDPOINT_ID.eq(ENDPOINTS.ID)))),
+			DSL.field(DSL.exists(DSL.selectOne()
+				.from(CHECK_SETTINGS)
+				.where(CHECK_SETTINGS.ENDPOINT_ID.eq(ENDPOINTS.ID)))));
 
 	private final DSLContext db;
 
@@ -48,8 +60,12 @@ class EndpointController {
 	record NewEndpoint(@NotBlank @Size(max = 100) String name, @NotBlank @Size(max = 2000) String targetUrl) {
 	}
 
+	record NewName(@NotBlank @Size(max = 100) String name) {
+	}
+
+	/** The last two say which parts of the attack test setup are done. */
 	record Endpoint(UUID id, String name, String ingestKey, String targetUrl, OffsetDateTime verifiedAt,
-			OffsetDateTime createdAt) {
+			OffsetDateTime createdAt, boolean signatureSaved, boolean checkSaved) {
 	}
 
 	@PostMapping
@@ -78,6 +94,37 @@ class EndpointController {
 			.fetchInto(Endpoint.class);
 	}
 
+	/** Only the name. A new address would need new proof of ownership, so that is a new endpoint. */
+	@PatchMapping("/{id}")
+	Endpoint rename(@CurrentUser UUID userId, @PathVariable UUID id, @Valid @RequestBody NewName request) {
+		return this.db.update(ENDPOINTS)
+			.set(ENDPOINTS.NAME, request.name())
+			.where(ENDPOINTS.ID.eq(id))
+			.and(ENDPOINTS.USER_ID.eq(userId))
+			.returningResult(COLUMNS)
+			.fetchOptionalInto(Endpoint.class)
+			.orElseThrow(EndpointController::notFound);
+	}
+
+	/** The database removes the endpoint's events, settings and reports with it. */
+	@DeleteMapping("/{id}")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void delete(@CurrentUser UUID userId, @PathVariable UUID id) {
+		var mine = ENDPOINTS.ID.eq(id).and(ENDPOINTS.USER_ID.eq(userId));
+		int deleted = this.db.deleteFrom(ENDPOINTS)
+			.where(mine)
+			.andNotExists(DSL.selectOne()
+				.from(ATTACK_RUNS)
+				.where(ATTACK_RUNS.ENDPOINT_ID.eq(ENDPOINTS.ID))
+				.and(ATTACK_RUNS.STATUS.eq("RUNNING")))
+			.execute();
+		if (deleted == 0) {
+			throw this.db.fetchExists(ENDPOINTS, mine)
+					? new ResponseStatusException(HttpStatus.CONFLICT, "Wait for the test run to finish first")
+					: notFound();
+		}
+	}
+
 	/** No transaction is open while the user's server is called. */
 	@PostMapping("/{id}/verify")
 	Endpoint verify(@CurrentUser UUID userId, @PathVariable UUID id) {
@@ -88,7 +135,7 @@ class EndpointController {
 			.on(USERS.ID.eq(ENDPOINTS.USER_ID))
 			.where(mine)
 			.fetchOptional()
-			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such endpoint"));
+			.orElseThrow(EndpointController::notFound);
 		Optional<String> problem = this.ownership.findProblem(URI.create(target.value1()), target.value2());
 		if (problem.isPresent()) {
 			throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, problem.get());
@@ -98,6 +145,10 @@ class EndpointController {
 			.where(mine)
 			.returningResult(COLUMNS)
 			.fetchSingleInto(Endpoint.class);
+	}
+
+	private static ResponseStatusException notFound() {
+		return new ResponseStatusException(HttpStatus.NOT_FOUND, "No such endpoint");
 	}
 
 	private static void requireHttpUrl(String url) {

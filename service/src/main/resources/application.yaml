@@ -22,6 +22,14 @@ spring:
             # Without real values the service still runs, but signing in fails.
             client-id: ${GITHUB_CLIENT_ID:not-set}
             client-secret: ${GITHUB_CLIENT_SECRET:not-set}
+  session:
+    # For visitors who have not finished signing in. SecurityConfig extends it for those who have.
+    timeout: 30m
+    jdbc:
+      initialize-schema: never # Flyway creates the tables.
+      # The default is every minute, which would never let Neon sleep. Ten past the hour, because the
+      # Worker wakes this service on the hour and Render stops it again about 15 minutes later.
+      cleanup-cron: "0 10 * * * *"
   threads:
     virtual:
       enabled: true

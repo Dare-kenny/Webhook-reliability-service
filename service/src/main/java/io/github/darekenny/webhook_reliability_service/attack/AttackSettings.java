@@ -7,6 +7,7 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 import io.github.darekenny.webhook_reliability_service.account.RandomText;
+import io.github.darekenny.webhook_reliability_service.jooq.tables.records.SignatureSettingsRecord;
 import org.jooq.DSLContext;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -124,13 +125,21 @@ public class AttackSettings {
 	Optional<Signing> signing(UUID endpointId) {
 		return this.db.selectFrom(SIGNATURE_SETTINGS)
 			.where(SIGNATURE_SETTINGS.ENDPOINT_ID.eq(endpointId))
-			.fetchOptional(row -> new Signing(
-					new SignatureScheme(SignatureScheme.Method.valueOf(row.getMethod()), row.getHeader(),
-							row.getTimestampHeader(),
-							row.getAlgorithm() == null ? null : SignatureScheme.Algorithm.valueOf(row.getAlgorithm()),
-							row.getEncoding() == null ? null : SignatureScheme.Encoding.valueOf(row.getEncoding()),
-							row.getSignedText(), row.getHeaderValue()),
+			.fetchOptional(row -> new Signing(scheme(row),
 					row.getSecret() == null ? null : this.box.decrypt(row.getSecret(), signaturePlace(endpointId))));
+	}
+
+	public Optional<SignatureScheme> savedScheme(UUID endpointId) {
+		return this.db.selectFrom(SIGNATURE_SETTINGS)
+			.where(SIGNATURE_SETTINGS.ENDPOINT_ID.eq(endpointId))
+			.fetchOptional(AttackSettings::scheme);
+	}
+
+	public Optional<String> savedCheckUrl(UUID endpointId) {
+		return this.db.select(CHECK_SETTINGS.URL)
+			.from(CHECK_SETTINGS)
+			.where(CHECK_SETTINGS.ENDPOINT_ID.eq(endpointId))
+			.fetchOptional(CHECK_SETTINGS.URL);
 	}
 
 	Optional<CreditCheck.Target> check(UUID endpointId) {
@@ -138,6 +147,14 @@ public class AttackSettings {
 			.where(CHECK_SETTINGS.ENDPOINT_ID.eq(endpointId))
 			.fetchOptional(row -> new CreditCheck.Target(URI.create(row.getUrl()),
 					this.box.decrypt(row.getSecret(), checkPlace(endpointId))));
+	}
+
+	private static SignatureScheme scheme(SignatureSettingsRecord row) {
+		return new SignatureScheme(SignatureScheme.Method.valueOf(row.getMethod()), row.getHeader(),
+				row.getTimestampHeader(),
+				row.getAlgorithm() == null ? null : SignatureScheme.Algorithm.valueOf(row.getAlgorithm()),
+				row.getEncoding() == null ? null : SignatureScheme.Encoding.valueOf(row.getEncoding()),
+				row.getSignedText(), row.getHeaderValue());
 	}
 
 	private static void requireTestSecret(String secret) {

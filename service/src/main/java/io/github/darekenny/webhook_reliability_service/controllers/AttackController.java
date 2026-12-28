@@ -59,9 +59,19 @@ class AttackController {
 	record StartedRun(UUID id) {
 	}
 
+	/** Each part is null until it has been saved. The secrets are left out. */
+	record TestSetup(SignatureScheme signature, String checkUrl) {
+	}
+
 	@GetMapping("/signature-presets")
 	List<SignaturePresets.Preset> presets() {
 		return SignaturePresets.ALL;
+	}
+
+	@GetMapping("/endpoints/{id}/test-setup")
+	TestSetup testSetup(@CurrentUser UUID userId, @PathVariable UUID id) {
+		endpoint(userId, id);
+		return new TestSetup(this.settings.savedScheme(id).orElse(null), this.settings.savedCheckUrl(id).orElse(null));
 	}
 
 	@PutMapping("/endpoints/{id}/signature")
@@ -89,6 +99,12 @@ class AttackController {
 	StartedRun start(@CurrentUser UUID userId, @PathVariable UUID id,
 			@Valid @RequestBody AttackLauncher.NewRun request) {
 		return new StartedRun(this.launcher.start(userId, id, request));
+	}
+
+	@GetMapping("/endpoints/{id}/attack-runs")
+	List<AttackRuns.Summary> runs(@CurrentUser UUID userId, @PathVariable UUID id) {
+		endpoint(userId, id);
+		return this.runs.newest(id);
 	}
 
 	@GetMapping("/attack-runs/{id}")

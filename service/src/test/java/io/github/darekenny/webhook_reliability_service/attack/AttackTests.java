@@ -258,6 +258,42 @@ class AttackTests {
 	}
 
 	@Test
+	void showsSavedSetupWithoutSecrets() throws Exception {
+		verify();
+		JsonNode empty = call("GET", this.endpoint + "/test-setup", this.key, null, 200);
+		assertThat(empty.path("signature").isNull() && empty.path("checkUrl").isNull()).isTrue();
+		assertThat(endpointFlags()).containsExactly(false, false);
+
+		String secret = call("PUT", this.endpoint + "/signature", this.key, SCHEME, 200).path("secret").stringValue();
+		String checkSecret = saveCheck().path("secret").stringValue();
+		JsonNode saved = call("GET", this.endpoint + "/test-setup", this.key, null, 200);
+		SCHEME.forEach((name, value) -> assertThat(saved.path("signature").path(name).stringValue()).isEqualTo(value));
+		assertThat(saved.path("checkUrl").stringValue()).isEqualTo(this.shop.url("/credits"));
+		assertThat(saved.toString()).doesNotContain(secret, checkSecret);
+		assertThat(endpointFlags()).containsExactly(true, true);
+	}
+
+	@Test
+	void listsRunsAndKeepsTheEndpointWhileOneIsGoing() throws Exception {
+		setUp(true);
+		assertThat(call("GET", this.endpoint + "/attack-runs", this.key, null, 200).size()).isZero();
+		this.shop.bugs.add(Shop.Bug.NO_MEMORY);
+		String id = call("POST", this.endpoint + "/attack-runs", this.key, request(), 202).path("id").stringValue();
+		call("DELETE", this.endpoint, this.key, null, 409);
+		finished(id);
+
+		JsonNode runs = call("GET", this.endpoint + "/attack-runs", this.key, null, 200);
+		assertThat(runs.size()).isEqualTo(1);
+		assertThat(runs.path(0).path("id").stringValue()).isEqualTo(id);
+		assertThat(runs.path(0).path("passed").intValue()).isEqualTo(6);
+		assertThat(runs.path(0).path("failed").intValue()).isEqualTo(2);
+		assertThat(runs.path(0).path("skipped").intValue()).isZero();
+
+		call("DELETE", this.endpoint, this.key, null, 204);
+		call("GET", "/api/attack-runs/" + id, this.key, null, 404);
+	}
+
+	@Test
 	void refusesUnsafeSettings() throws Exception {
 		call("PUT", this.endpoint + "/check", this.key, Map.of("url", this.shop.url("/credits")), 409);
 		call("POST", this.endpoint + "/attack-runs", this.key, request(), 409);
@@ -289,6 +325,8 @@ class AttackTests {
 		JsonNode report = attack(request());
 		String eve = this.keys.create(newUser(), "test").key();
 		call("GET", "/api/attack-runs/" + report.path("id").stringValue(), eve, null, 404);
+		call("GET", this.endpoint + "/test-setup", eve, null, 404);
+		call("GET", this.endpoint + "/attack-runs", eve, null, 404);
 		call("PUT", this.endpoint + "/signature", eve, SCHEME, 404);
 		call("PUT", this.endpoint + "/check", eve, Map.of("url", this.shop.url("/credits")), 404);
 		call("POST", this.endpoint + "/attack-runs", eve, request(), 404);
@@ -311,6 +349,11 @@ class AttackTests {
 			this.shop.checkSecret = saved.path("secret").stringValue();
 			assertThat(saveCheck().path("problem").isNull()).isTrue();
 		}
+	}
+
+	private List<Boolean> endpointFlags() throws Exception {
+		JsonNode mine = call("GET", "/api/endpoints", this.key, null, 200).path(0);
+		return List.of(mine.path("signatureSaved").booleanValue(), mine.path("checkSaved").booleanValue());
 	}
 
 	private void verify() throws Exception {

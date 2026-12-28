@@ -107,8 +107,7 @@ click through a sign-in, so they use API keys.
 Users are matched on GitHub's numeric ID. A login can be renamed and then claimed by someone else, who
 would otherwise inherit the account.
 
-**Cost:** nobody can sign in while GitHub is down. API keys keep working. Browser sessions live in memory, so
-users sign in again after the service restarts.
+**Cost:** nobody can sign in while GitHub is down. API keys keep working.
 
 ## 16. API keys are stored as SHA-256 hashes
 
@@ -222,6 +221,41 @@ look-then-act race that the attack tests look for in other people's handlers.
 
 Attack tests do more harm than deliveries if they reach a stranger, and a domain can change hands
 after it was verified. The check address must also be on the server that was verified.
+
+## 30. Browser sign-ins are kept in Postgres
+
+Render stops the service after 15 quiet minutes, and sign-ins held in memory went with it. Spring
+Session saves them in the database, so they last through restarts, for 7 days after the last visit.
+
+- Starting to sign in creates a session too, and anyone can do that. Those last 30 minutes, so visitors
+  cannot fill the database.
+- Old sessions are removed once an hour. The library's default is every minute, which would never let
+  Neon sleep.
+- GitHub's access token is not saved with the session.
+
+**Cost:** one more database read on each browser request. Unlike API keys, session IDs are stored as they
+are, so someone who copied the table could use a sign-in until it expires. Saved sessions are Java
+objects, so a major Spring Security upgrade may need the table emptied, which signs everyone out.
+
+## 31. Deleting an endpoint is one statement
+
+The foreign keys cascade, so the database removes events, deliveries, settings and reports together.
+Code that deletes table by table could stop halfway or miss a table added later. An endpoint cannot be
+deleted while a test run is going, because the run would have nowhere to save its results.
+
+**Cost:** deleted runs no longer count towards the 20 a day. Someone could delete and add their server
+again to get more, but still only one run at a time, against a server they own.
+
+## 32. Pages start after an event, not after a number
+
+"Skip 50" repeats events when new ones arrive between two pages. Asking for events older than the last
+one shown does not. The ID breaks ties between events with the same time.
+
+## 33. Content is separate from history
+
+The dashboard asks for an event's history every 2 seconds while a delivery is in progress. The body can
+be over 100 KB and never changes, so it has its own request. Bytes that are not valid text are returned
+as base64, because converting them to text would change them.
 
 ## Known gaps
 

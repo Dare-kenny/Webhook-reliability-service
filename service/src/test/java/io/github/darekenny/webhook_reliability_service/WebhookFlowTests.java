@@ -197,6 +197,78 @@ class WebhookFlowTests {
 	}
 
 	@Test
+	void listsEventsInPagesWithoutGapsOrRepeats() throws Exception {
+		String target = "http://localhost:" + this.handler.getAddress().getPort() + "/hook";
+		JsonNode unverified = call("POST", "/api/endpoints", this.apiKey, Map.of("name", "b", "targetUrl", target), 201);
+		List<String> sent = new java.util.ArrayList<>();
+		for (int i = 0; i < 52; i++) { // All with the same time, so only the id can separate the pages.
+			UUID id = UUID.randomUUID();
+			ingest(id, unverified.path("ingestKey").stringValue(), "{}".getBytes(UTF_8));
+			sent.add(id.toString());
+		}
+		String list = "/api/events?endpointId=" + unverified.path("id").stringValue();
+		List<String> first = ids(call("GET", list, this.apiKey, null, 200));
+		List<String> second = ids(call("GET", list + "&before=" + first.getLast(), this.apiKey, null, 200));
+		assertThat(first).hasSize(50);
+		assertThat(second).hasSize(2);
+		assertThat(java.util.stream.Stream.concat(first.stream(), second.stream())).containsExactlyInAnyOrderElementsOf(sent);
+		assertThat(call("GET", list, this.apiKey, null, 200).path(0).path("status").isNull()).as("never sent").isTrue();
+	}
+
+	@Test
+	void theListShowsTheNewestDelivery() throws Exception {
+		this.replies.addAll(List.of(500, 500, 500));
+		UUID id = UUID.randomUUID();
+		ingest(id, this.ingestKey, "{}".getBytes(UTF_8));
+		awaitStatus(id, 0, "DEAD");
+		String list = "/api/events?endpointId=" + this.endpointId;
+		JsonNode event = call("GET", list, this.apiKey, null, 200).path(0);
+		assertThat(event.path("status").stringValue()).isEqualTo("DEAD");
+		assertThat(event.path("attemptCount").intValue()).isEqualTo(3);
+
+		call("POST", "/api/events/" + id + "/replay", this.apiKey, null, 202);
+		awaitStatus(id, 1, "SUCCEEDED");
+		JsonNode events = call("GET", list, this.apiKey, null, 200);
+		assertThat(events.size()).as("a replay is not a second event").isEqualTo(1);
+		assertThat(events.path(0).path("status").stringValue()).isEqualTo("SUCCEEDED");
+	}
+
+	@Test
+	void showsContentExactlyAsItArrived() throws Exception {
+		String text = "{ \"name\":\"Adé\",\n\"html\":\"<script>\" }";
+		UUID id = UUID.randomUUID();
+		ingest(id, this.ingestKey, text.getBytes(UTF_8));
+		JsonNode content = call("GET", "/api/events/" + id + "/content", this.apiKey, null, 200);
+		assertThat(content.path("body").stringValue()).isEqualTo(text);
+		assertThat(content.path("base64").booleanValue()).isFalse();
+		assertThat(content.path("headers").path("x-provider-signature").stringValue()).isEqualTo("abc");
+
+		byte[] notText = { (byte) 0xff, 0, (byte) 0xfe };
+		UUID binary = UUID.randomUUID();
+		ingest(binary, this.ingestKey, notText);
+		content = call("GET", "/api/events/" + binary + "/content", this.apiKey, null, 200);
+		assertThat(content.path("base64").booleanValue()).isTrue();
+		assertThat(java.util.Base64.getDecoder().decode(content.path("body").stringValue())).isEqualTo(notText);
+	}
+
+	@Test
+	void renamesAndDeletesAnEndpointWithEverythingInIt() throws Exception {
+		String endpoint = "/api/endpoints/" + this.endpointId;
+		JsonNode renamed = call("PATCH", endpoint, this.apiKey, Map.of("name", "new name"), 200);
+		assertThat(renamed.path("name").stringValue()).isEqualTo("new name");
+		assertThat(renamed.path("ingestKey").stringValue()).isEqualTo(this.ingestKey);
+		call("PATCH", endpoint, this.apiKey, Map.of("name", " "), 400);
+
+		UUID id = UUID.randomUUID();
+		ingest(id, this.ingestKey, "{}".getBytes(UTF_8));
+		awaitStatus(id, 0, "SUCCEEDED");
+		call("DELETE", endpoint, this.apiKey, null, 204);
+		call("DELETE", endpoint, this.apiKey, null, 404);
+		call("GET", "/api/events/" + id, this.apiKey, null, 404);
+		assertThat(ingest(UUID.randomUUID(), this.ingestKey, "{}".getBytes(UTF_8))).isEqualTo("UNKNOWN_KEY");
+	}
+
+	@Test
 	void usersCannotSeeOrTouchEachOthersData() throws Exception {
 		UUID id = UUID.randomUUID();
 		ingest(id, this.ingestKey, "{}".getBytes(UTF_8));
@@ -207,7 +279,10 @@ class WebhookFlowTests {
 		assertThat(call("GET", "/api/events?endpointId=" + this.endpointId, eve, null, 200).size()).isZero();
 		call("GET", "/api/events/" + id, eve, null, 404);
 		call("POST", "/api/events/" + id + "/replay", eve, null, 404);
+		call("GET", "/api/events/" + id + "/content", eve, null, 404);
 		call("POST", "/api/endpoints/" + this.endpointId + "/verify", eve, null, 404);
+		call("PATCH", "/api/endpoints/" + this.endpointId, eve, Map.of("name", "mine"), 404);
+		call("DELETE", "/api/endpoints/" + this.endpointId, eve, null, 404);
 
 		assertThat(call("GET", "/api/events?endpointId=" + this.endpointId, this.apiKey, null, 200).size()).isEqualTo(1);
 		assertThat(this.received).hasSize(1);
@@ -253,6 +328,10 @@ class WebhookFlowTests {
 				200)
 			.path("outcome")
 			.stringValue();
+	}
+
+	private static List<String> ids(JsonNode events) {
+		return events.valueStream().map(event -> event.path("id").stringValue()).toList();
 	}
 
 	private JsonNode event(UUID id) throws Exception {

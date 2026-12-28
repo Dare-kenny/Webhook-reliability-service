@@ -138,7 +138,9 @@ minutes late.
 
 ## Step 8: The developer checks the history or replays
 
-- `GET /api/events?endpointId=...` lists the latest 100 events for an endpoint.
+- `GET /api/events?endpointId=...` lists 50 events, newest first, with the status of
+  the latest delivery. Add `&before=` and the last ID to see older ones.
+- `GET /api/events/{id}/content` shows the headers and body exactly as they arrived.
 - `GET /api/events/{id}` shows every delivery and attempt, with times, status codes, errors and the
   start of each reply.
 - `POST /api/events/{id}/replay` adds a new delivery for the same event. The old history stays. The

@@ -58,14 +58,19 @@ curl localhost:8080/api/events/EVENT_ID -H "Authorization: Bearer YOUR_KEY"
 | `POST /api/endpoints` | Adds a target URL and returns its ingest key |
 | `GET /api/endpoints` | Lists your endpoints |
 | `POST /api/endpoints/{id}/verify` | Checks that you control the target. Nothing is sent before this |
+| `PATCH /api/endpoints/{id}` | Renames an endpoint |
+| `DELETE /api/endpoints/{id}` | Deletes an endpoint with its events, settings and reports |
 | `GET /api/me` | Shows your GitHub login and verification code |
-| `GET /api/events?endpointId=` | Lists the latest events for an endpoint |
+| `GET /api/events?endpointId=` | Lists 50 events, newest first, with their status. Add `&before=` and the last ID for older ones |
 | `GET /api/events/{id}` | Shows an event with every delivery and attempt |
+| `GET /api/events/{id}/content` | Shows the headers and body as they arrived |
 | `POST /api/events/{id}/replay` | Delivers an event again |
 | `GET /api/signature-presets` | Lists ready-made signature settings |
 | `PUT /api/endpoints/{id}/signature` | Saves how your provider signs webhooks |
 | `PUT /api/endpoints/{id}/check` | Saves where to ask how many times a payment was credited |
+| `GET /api/endpoints/{id}/test-setup` | Shows the saved signature and check settings, without secrets |
 | `POST /api/endpoints/{id}/attack-runs` | Starts the attack tests |
+| `GET /api/endpoints/{id}/attack-runs` | Lists the latest 50 runs with their results counted |
 | `GET /api/attack-runs/{id}` | Shows progress, then the report |
 
 For the attack tests, follow [using the service](docs/using-the-service.md#run-the-attack-tests).

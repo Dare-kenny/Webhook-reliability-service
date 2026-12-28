@@ -2,6 +2,7 @@ package io.github.darekenny.webhook_reliability_service.config;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Duration;
 import java.util.Optional;
 
 import io.github.darekenny.webhook_reliability_service.account.Accounts;
@@ -21,11 +22,14 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
+import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 
 /** Paths are denied unless listed, so a new controller cannot be left open by accident. */
 @Configuration(proxyBeanMethods = false)
 class SecurityConfig {
+
+	private static final Duration STAY_SIGNED_IN = Duration.ofDays(7);
 
 	/** The Cloudflare Worker. It has one shared token and no user. */
 	@Bean
@@ -59,7 +63,7 @@ class SecurityConfig {
 				.denyAll())
 			.addFilterBefore(new BearerFilter(key -> user(keys, key)), AnonymousAuthenticationFilter.class)
 			.oauth2Login(login -> login.loginPage("/")
-				.defaultSuccessUrl("/", true)
+				.successHandler(stayingSignedIn())
 				.failureUrl("/?error")
 				.userInfoEndpoint(info -> info.userService(accounts)))
 			.logout(logout -> logout.logoutSuccessUrl("/"))
@@ -71,6 +75,17 @@ class SecurityConfig {
 			.headers(headers -> headers
 				.contentSecurityPolicy(policy -> policy.policyDirectives("default-src 'self'; frame-ancestors 'none'")))
 			.build();
+	}
+
+	/**
+	 * Starting to sign in already creates a session, which anyone can do. Those end after 30 minutes, so
+	 * that visitors cannot fill the database. Only a finished sign-in lasts.
+	 */
+	private static AuthenticationSuccessHandler stayingSignedIn() {
+		return (request, response, user) -> {
+			request.getSession().setMaxInactiveInterval((int) STAY_SIGNED_IN.toSeconds());
+			response.sendRedirect("/");
+		};
 	}
 
 	private static Optional<Authentication> worker(byte[] expected, String token) {

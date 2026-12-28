@@ -11,7 +11,9 @@ import io.github.darekenny.webhook_reliability_service.config.WebhookProperties;
 import jakarta.annotation.PostConstruct;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
+import org.jooq.Field;
 import org.jooq.JSONB;
+import org.jooq.impl.DSL;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -34,6 +36,8 @@ public class AttackRuns {
 	/** Far longer than a run can take. One this old lost its thread without a restart. */
 	private static final Duration ABANDONED = Duration.ofMinutes(30);
 
+	private static final int LISTED = 50;
+
 	private final DSLContext db;
 
 	private final TransactionTemplate transaction;
@@ -44,6 +48,11 @@ public class AttackRuns {
 		this.db = db;
 		this.transaction = transaction;
 		this.runsPerDay = properties.attacks().runsPerDay();
+	}
+
+	/** One line in the list of runs. The numbers count tests by outcome. */
+	public record Summary(UUID id, String status, String problem, OffsetDateTime startedAt, OffsetDateTime finishedAt,
+			int passed, int failed, int checkYourself, int skipped) {
 	}
 
 	public record Report(UUID id, UUID endpointId, String status, String problem, OffsetDateTime startedAt,
@@ -134,6 +143,26 @@ public class AttackRuns {
 			.and(ATTACK_RUNS.USER_ID.eq(userId))
 			.fetchOptional(run -> new Report(run.getId(), run.getEndpointId(), run.getStatus(), run.getProblem(),
 					run.getStartedAt(), run.getFinishedAt(), results(runId)));
+	}
+
+	/** Callers make sure the endpoint is the user's own. */
+	public List<Summary> newest(UUID endpointId) {
+		return this.db
+			.select(ATTACK_RUNS.ID, ATTACK_RUNS.STATUS, ATTACK_RUNS.PROBLEM, ATTACK_RUNS.STARTED_AT,
+					ATTACK_RUNS.FINISHED_AT, count(Outcome.PASSED), count(Outcome.FAILED), count(Outcome.CHECK_YOURSELF),
+					count(Outcome.SKIPPED))
+			.from(ATTACK_RUNS)
+			.leftJoin(ATTACK_RESULTS)
+			.on(ATTACK_RESULTS.RUN_ID.eq(ATTACK_RUNS.ID))
+			.where(ATTACK_RUNS.ENDPOINT_ID.eq(endpointId))
+			.groupBy(ATTACK_RUNS.ID)
+			.orderBy(ATTACK_RUNS.STARTED_AT.desc())
+			.limit(LISTED)
+			.fetchInto(Summary.class);
+	}
+
+	private static Field<Integer> count(Outcome outcome) {
+		return DSL.count().filterWhere(ATTACK_RESULTS.OUTCOME.eq(outcome.name()));
 	}
 
 	private List<Result> results(UUID runId) {

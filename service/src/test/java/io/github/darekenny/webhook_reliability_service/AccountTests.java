@@ -143,6 +143,33 @@ class AccountTests {
 		ada.call("GET", "/api/me", null, 401);
 	}
 
+	/** Every request here reads the sign-in from the database, which is what lets it outlive a restart. */
+	@Test
+	void onlyAFinishedSignInIsKeptForAWeek() throws Exception {
+		this.db.execute("delete from spring_session");
+		new Browser().send("GET", "/oauth2/authorization/github", null);
+		assertThat(sessionSeconds()).containsExactly(30 * 60);
+
+		this.db.execute("delete from spring_session");
+		Browser ada = signIn(newId(), "ada");
+		assertThat(sessionSeconds()).containsExactly(7 * 24 * 60 * 60);
+		this.db.execute("delete from spring_session");
+		ada.call("GET", "/api/me", null, 401);
+	}
+
+	@Test
+	void apiKeysAndPublicPagesCreateNoSessions() throws Exception {
+		String key = signIn(newId(), "ada").call("POST", "/api/keys", Map.of("name", "ci"), 201).path("key").stringValue();
+		this.db.execute("delete from spring_session");
+		withKey("GET", "/api/me", key, 200);
+		new Browser().send("GET", "/", null);
+		assertThat(sessionSeconds()).isEmpty();
+	}
+
+	private java.util.List<Integer> sessionSeconds() {
+		return this.db.fetch("select max_inactive_interval from spring_session").into(Integer.class);
+	}
+
 	@Test
 	void accountPageIsPublicAndOtherPathsAreNot() throws Exception {
 		Browser visitor = new Browser();
