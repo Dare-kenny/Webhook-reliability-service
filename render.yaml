@@ -1,0 +1,24 @@
+# Tells Render how to run the Java service. Follow docs/launch.md.
+services:
+  - type: web
+    name: webhook-reliability-service
+    runtime: docker
+    plan: free
+    region: frankfurt # The same city as the database in docs/launch.md.
+    dockerfilePath: ./service/Dockerfile
+    healthCheckPath: /livez
+    autoDeployTrigger: checksPass # Only after the tests on GitHub pass.
+    buildFilter: # Other changes, such as documents, would waste free build minutes.
+      paths: [service/**, dashboard/**, .dockerignore]
+    envVars:
+      # Render asks for these once, when it creates the service.
+      - { key: DATABASE_URL, sync: false }
+      - { key: DATABASE_USER, sync: false }
+      - { key: DATABASE_PASSWORD, sync: false }
+      - { key: GITHUB_CLIENT_ID, sync: false }
+      - { key: GITHUB_CLIENT_SECRET, sync: false }
+      - { key: RECEIVE_URL, sync: false }
+      # Render makes these up. The Worker needs the first two as well.
+      - { key: INGEST_TOKEN, generateValue: true }
+      - { key: INGEST_KEY_SECRET, generateValue: true }
+      - { key: SECRETS_KEY, generateValue: true }

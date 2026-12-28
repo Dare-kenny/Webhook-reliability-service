@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router";
 import useSWR, { mutate } from "swr";
 
 import { type ApiKey, type Me, send } from "../api";
@@ -13,7 +14,7 @@ export function Account({ me }: { me: Me }) {
       <title>Account</title>
       <h1>Account</h1>
       <p>
-        Signed in as <strong>{me.login}</strong> through GitHub.
+        Signed in as <strong>{me.login}</strong> through GitHub. <Link to="/privacy">What we keep about you</Link>
       </p>
 
       <h2>Verification code</h2>

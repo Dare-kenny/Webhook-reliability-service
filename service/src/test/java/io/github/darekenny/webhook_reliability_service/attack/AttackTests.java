@@ -233,7 +233,7 @@ class AttackTests {
 	void aRestartClosesOpenRuns() throws Exception {
 		setUp(true);
 		String id = call("POST", this.endpoint + "/attack-runs", this.key, request(), 202).path("id").stringValue();
-		this.runs.closeInterrupted(); // What happens at startup.
+		this.runs.start(); // What happens at startup.
 		JsonNode report = call("GET", "/api/attack-runs/" + id, this.key, null, 200);
 		assertThat(report.path("status").stringValue()).isEqualTo("INTERRUPTED");
 	}

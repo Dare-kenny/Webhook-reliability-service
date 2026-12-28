@@ -8,12 +8,12 @@ import java.util.Optional;
 import java.util.UUID;
 
 import io.github.darekenny.webhook_reliability_service.config.WebhookProperties;
-import jakarta.annotation.PostConstruct;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.jooq.Field;
 import org.jooq.JSONB;
 import org.jooq.impl.DSL;
+import org.springframework.context.SmartLifecycle;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -25,7 +25,7 @@ import static io.github.darekenny.webhook_reliability_service.jooq.Tables.ATTACK
 
 /** Stores runs and their results, and enforces the limits. */
 @Service
-public class AttackRuns {
+public class AttackRuns implements SmartLifecycle {
 
 	public enum Outcome {
 
@@ -69,9 +69,24 @@ public class AttackRuns {
 
 	/** A run lives in this process, so one still open at startup was cut off. It is not resumed, because sending
 	 * part of a duplicate test again would change the result. */
-	@PostConstruct
-	void closeInterrupted() {
+	@Override
+	public void start() {
 		interrupt(ATTACK_RUNS.STATUS.eq("RUNNING"));
+	}
+
+	@Override
+	public void stop() {
+	}
+
+	@Override
+	public boolean isRunning() {
+		return false; // There is nothing to stop.
+	}
+
+	/** Before the web server, which starts last, so a new run cannot be mistaken for an old one. */
+	@Override
+	public int getPhase() {
+		return 0;
 	}
 
 	UUID open(UUID userId, UUID endpointId, String request) {

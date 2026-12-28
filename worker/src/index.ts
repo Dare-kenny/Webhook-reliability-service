@@ -27,7 +27,7 @@ const PATH = /^\/in\/([A-Za-z0-9_-]{32})$/;
 /** For each key. The free queue has room for about 3,300 webhooks a day from everyone. */
 const MAX_PER_MINUTE = 30;
 
-/** Render can take about a minute to wake. */
+/** Render can take longer than this to wake. The queue then tries again, and the service keeps starting. */
 const SERVICE_TIMEOUT_MS = 90_000;
 
 /** Counts one key's webhooks exactly, because Cloudflare keeps only one of these per key, worldwide.

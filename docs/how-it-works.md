@@ -209,4 +209,4 @@ and 20 in 24 hours.
 
 ## What is planned
 
-**Stage 4:** the dashboard, monitoring and [load tests](load-tests.md) are built. The public launch comes next.
+**Stage 4:** the dashboard, monitoring and [load tests](load-tests.md) are built. The public launch comes next: see [launch.md](launch.md).

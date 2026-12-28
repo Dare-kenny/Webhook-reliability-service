@@ -175,7 +175,7 @@ class AccountTests {
 		Browser visitor = new Browser();
 		// The stand-in files in src/test/resources/static, so that tests do not need the dashboard built.
 		for (String page : java.util.List.of("/", "/servers/new", "/servers/1/setup", "/webhooks/1", "/reports/1",
-				"/account")) {
+				"/account", "/privacy")) {
 			var response = visitor.send("GET", page, null);
 			assertThat(response.body()).as(page).contains("stand-in dashboard");
 			assertThat(response.headers().firstValue("Cache-Control").orElseThrow()).as(page).contains("no-store");

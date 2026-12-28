@@ -43,7 +43,8 @@ Update this section as work moves forward.
   approved in docs/stage-4-plan.md. Step 1 (API gaps) is committed. Step 2 (dashboard,
   in dashboard/) is committed. Step 3 (safety before
   launch) is committed. Step 4 (monitoring, in monitoring/) is committed.
-  Step 5 (load tests, in loadtest/) is committed. In progress: step 6, launch.
+  Step 5 (load tests, in loadtest/) is committed. Step 6 (launch): the files are
+  committed. The owner follows docs/launch.md, then the README needs the online address.
 - Dashboard look, from the owner: React, one solid colour, no gradients, no purple, no matching cards,
   no italics.
 - The service must work with any payment provider. Attack tests use signature settings chosen by the

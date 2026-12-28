@@ -184,6 +184,8 @@ th, td { padding: 0.75rem 1.5rem 0.75rem 0; border-bottom: 1px solid var(--line)
 /* Reports */
 
 .lead { font-size: 1.25rem; }
+.facts dt { font-weight: 700; margin-top: 1rem; }
+.facts dd { margin: 0.25rem 0 0; }
 .results { list-style: none; margin: 2.5rem 0; padding: 0; }
 .results > li { display: grid; grid-template-columns: 1fr auto; gap: 0 1.5rem; padding: 1.5rem 0; border-top: 1px solid var(--line); }
 .results > li > * { grid-column: 1 / -1; }
@@ -223,6 +225,7 @@ th, td { padding: 0.75rem 1.5rem 0.75rem 0; border-bottom: 1px solid var(--line)
 }
 .start h1 { font-size: clamp(2rem, 4.2vw, 3.375rem); line-height: 1.08; letter-spacing: -0.015em; }
 .start p { max-width: 36rem; }
+.start p a { color: inherit; }
 .start .button { background: var(--on-action); color: var(--action); border-color: var(--on-action); font-weight: 700; margin: 0.5rem 0 1rem; }
 .start :focus-visible { outline-color: var(--on-action); }
 .start figure { margin: 0; }

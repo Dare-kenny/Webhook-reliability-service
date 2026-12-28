@@ -103,6 +103,10 @@ try {
   await page.goto(`${SITE}/account`); // Any address shows the start page until the user signs in.
   await page.getByRole("heading", { level: 1 }).waitFor();
   await look("start");
+  await follow("Privacy");
+  await sees("Send test webhooks only.");
+  await look("privacy");
+  await follow("Webhook reliability");
   await follow("Sign in with GitHub");
   await sees("Your servers");
   await look("no-servers");

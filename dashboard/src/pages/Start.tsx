@@ -1,4 +1,4 @@
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 
 import { Problem } from "../parts";
 import { type Moment, Timeline } from "../Timeline";
@@ -29,7 +29,8 @@ export function Start() {
           Sign in with GitHub
         </a>
         <p className="hint">
-          We keep your GitHub ID and username. Webhooks and reports are deleted after 30 days. Use test-mode webhooks only.
+          We keep your GitHub ID and username. Webhooks and reports are deleted after 30 days. Use test-mode webhooks only.{" "}
+          <Link to="/privacy">Privacy</Link>
         </p>
       </div>
       <figure>

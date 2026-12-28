@@ -4,7 +4,7 @@ Each entry says what was chosen, why, and what it costs.
 
 ## 1. A Worker and a queue sit in front of the Java service
 
-Render's free service sleeps and takes about a minute to wake. A provider would time out first. The
+Render's free service sleeps and takes one to two minutes to wake. A provider would time out first. The
 Worker replies as soon as the event is in Cloudflare's queue, and the queue keeps trying the service.
 
 **Cost:** an event is lost if the service is down for the queue's full 24 hours. The Worker cannot
@@ -371,10 +371,35 @@ normal stop would test only the easy case. Results are in [load-tests.md](load-t
 
 **Cost:** the tests skip Cloudflare, because its local copy says nothing about the real one.
 
+## 45. The image is prepared for a fast start
+
+With Render's limit of a tenth of a processor, the service took 250 seconds to start on our computer. Two
+changes brought that down to 79 seconds:
+
+- **Classes are loaded in advance.** The image build starts the service once, without a database, and saves the
+  loaded classes to a file (class data sharing). Later starts read that file.
+- **Only Java's quick compiler is used** (`TieredStopAtLevel=1`). The slower one makes faster code, but its work
+  costs more than it saves on such a small processor.
+
+Marking cut-off test runs now happens when the service starts running, not while it is being built, because the
+build has no database.
+
+**Cost:** the image build takes a little longer, and heavy calculation would run slower. This service mostly
+waits for the network, and the load tests still pass.
+
+## 46. The launch is written in files where possible
+
+`render.yaml` holds the settings, so they are reviewed like code and there is less to click. Secrets are never in
+it: Render asks for some and makes up the rest. Render deploys only after the tests pass on GitHub.
+
+The database connection skips Neon's connection pooler. Flyway needs a lock that lasts for a whole session, which
+the pooler does not support, and one service with 10 connections does not need it.
+
 ## Known gaps
 
 - **Live data:** the check only catches payloads that state their mode. Attack tests also need the
   developer to confirm that the target is a test server.
 - **Long waiting lists:** deliveries slow down when thousands are waiting (see 20 and load-tests.md).
+- **Deleting an account:** the owner does this by hand (see launch.md). Users can delete their servers themselves.
 - **Daily quota:** there is no daily limit per user (see 41), and refused requests still count towards
   Cloudflare's 100,000 a day.

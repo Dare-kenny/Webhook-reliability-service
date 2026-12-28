@@ -13,7 +13,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 class DashboardConfig implements WebMvcConfigurer {
 
 	/** The same page for every address: React reads the address and shows the right screen. */
-	static final String[] PAGES = { "/", "/servers/**", "/webhooks/*", "/reports/*", "/account" };
+	static final String[] PAGES = { "/", "/servers/**", "/webhooks/*", "/reports/*", "/account", "/privacy" };
 
 	static final String[] FILES = { "/index.html", "/icon.svg", "/assets/**" };
 

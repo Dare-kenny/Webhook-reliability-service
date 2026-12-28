@@ -4,8 +4,8 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   "observability": { "enabled": true },
-  // Set this to the Render URL before deploying. INGEST_TOKEN and INGEST_KEY_SECRET are secrets, with the
-  // same values as in the Java service: wrangler secret put INGEST_TOKEN
+  // The Java service's address online. Your own computer uses the one in .dev.vars instead.
+  // The secrets INGEST_TOKEN and INGEST_KEY_SECRET are added by hand: see docs/launch.md.
   "vars": { "SERVICE_URL": "http://localhost:8080" },
   "queues": {
     "producers": [{ "queue": "webhook-events", "binding": "EVENTS" }],

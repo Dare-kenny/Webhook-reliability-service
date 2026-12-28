@@ -5,6 +5,7 @@ import { mutate } from "swr";
 import { type Me, send, useMe } from "./api";
 import { Account } from "./pages/Account";
 import { AddServer, ConnectServer } from "./pages/AddServer";
+import { Privacy } from "./pages/Privacy";
 import { ReportPage } from "./pages/Report";
 import { ServerPages } from "./pages/Server";
 import { Servers } from "./pages/Servers";
@@ -14,6 +15,7 @@ import { Loading, Problem, useAction } from "./parts";
 
 export function App() {
   const { data: me, error } = useMe();
+  if (useLocation().pathname === "/privacy") return <Privacy />;
   if (me === undefined) {
     return (
       <main className="page">

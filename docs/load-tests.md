@@ -20,20 +20,20 @@ processor, and Cloudflare's free queue has room for about 3,300 webhooks in a wh
 
 | Test | What happened | Lost |
 | --- | --- | --- |
-| Steady | Kept up with 400 webhooks a second. At 800 a second it fell behind | 0 of 31,070 |
-| Burst | 2,000 webhooks saved in 1.6 seconds, all delivered within 8 seconds | 0 of 2,000 |
+| Steady | Kept up with 400 webhooks a second. At 800 a second it fell behind | 0 of 31,841 |
+| Burst | 2,000 webhooks saved in 2.1 seconds, all delivered within 10 seconds | 0 of 2,000 |
 | Slow server | One user's server took 10 seconds to answer. 95% of other users' webhooks still waited under 0.02 seconds | 0 of 801 |
-| Crash | The service was killed twice while busy. 10 deliveries were cut off and sent again | 0 of 1,035 |
+| Crash | The service was killed twice while busy. 31 deliveries were cut off and sent again | 0 of 1,318 |
 
 ### How long a webhook waits before its first try
 
 | Webhooks a second | Half waited under | 95% waited under |
 | --- | --- | --- |
-| 100 | 0.01 s | 0.05 s |
+| 100 | 0.01 s | 0.04 s |
 | 200 | 0.01 s | 0.01 s |
-| 400 | 0.03 s | 0.28 s |
-| 800 | 36 s | 60 s |
-| 1,200 | 90 s | 106 s |
+| 400 | 0.01 s | 0.08 s |
+| 800 | 16 s | 47 s |
+| 1,200 | 81 s | 99 s |
 
 There were 10 users, and their servers answered in 20 milliseconds. Slower servers would lower the limit,
 because at most 20 webhooks are sent at once.
@@ -44,7 +44,7 @@ because at most 20 webhooks are sent at once.
 - **A long waiting list makes the service slower.** To share places fairly, it looks at every waiting webhook
   each time it picks the next ones. This is the cost named in [decision 20](design-decisions.md). It does not
   matter at the free plans' limits, but it is the first thing to improve if traffic grows.
-- **A crash can cause repeats.** The 10 deliveries that were cut off arrived twice. That is the "at least
+- **A crash can cause repeats.** 30 of the 31 deliveries that were cut off arrived twice. That is the "at least
   once" promise, and why handlers must ignore repeats.
 
 ## Can these tests be trusted?
@@ -54,6 +54,5 @@ because at most 20 webhooks are sent at once.
 - We broke things on purpose to see the tests fail. Without the limit per user, 95% of other users' webhooks
   waited up to 27 seconds. Without sending again after a failure, 993 of 1,501 were lost.
 
-k6 plays the part of Cloudflare's queue: it sends a webhook again until the service has saved it. At the
-highest speed, and while the service was down, k6 was too busy to start some webhooks (769 and 466). Those
-were never sent, so they are not in the totals. Cloudflare's own part is not tested here.
+k6 plays the part of Cloudflare's queue: it sends a webhook again until the service has saved it. While the
+service was down, k6 was too busy to start 183 webhooks. Those were never sent, so they are not in the totals. Cloudflare's own part is not tested here.

@@ -1,12 +1,20 @@
 # Webhook reliability service
 
-Catches test payment webhooks, delivers them with retries, and keeps a full history of every attempt.
-Then it attacks your webhook handler
-with duplicates, forgeries, late and out-of-order events, and reports what it got wrong. It works with any
-provider that signs with HMAC or a fixed token. See the [project plan](docs/project-plan.md) and the
-[design decisions](docs/design-decisions.md).
+Payment providers send webhooks to tell your server that someone paid. This service checks what your code does
+when they arrive twice, late, in the wrong order or faked. It catches your test webhooks, delivers them with
+retries, then sends the difficult ones and reports what your code got wrong.
 
-**Status:** in progress, stage 4 of 4. Use test-mode data only.
+It works with any provider that signs with HMAC or a fixed token. Use test-mode data only.
+
+![A test report: the same webhook sent five times at once was credited five times](docs/images/report.png)
+
+- **No webhook is lost.** In [load tests](docs/load-tests.md) the service was killed twice while busy, and every
+  webhook still arrived.
+- **It runs for free,** on [Cloudflare, Render and Neon](docs/project-plan.md#running-it-for-0), or fully on your
+  own computer.
+- **Every choice is explained** in the [design decisions](docs/design-decisions.md).
+
+**Status:** built, and [about to go online](docs/launch.md).
 
 ```
 provider -> worker/ (Cloudflare Worker + Queue) -> service/ (Spring Boot + Postgres) -> your handler
@@ -86,8 +94,7 @@ cd dashboard && npm install && npm test        # The main journey in Chrome, on 
 node loadtest/run.mjs                          # Heavy traffic and crashes, about 5 minutes
 ```
 
-In the last load test the service kept up with 400 webhooks a second on a laptop, and lost none when it was
-killed twice while busy. See [the results](docs/load-tests.md).
+GitHub runs all but the last on every push.
 
 ## See the charts
 
