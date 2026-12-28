@@ -5,11 +5,8 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/**
- * Best-effort guard for the test-mode-only rule. It catches payloads that say they are live, with
- * {@code domain = "live"} or {@code livemode = true}. Providers that do not mark the mode in the
- * payload cannot be caught this way.
- */
+/** Catches payloads that say they are live, with {@code domain = "live"} or {@code livemode = true}.
+ * Providers that do not mark the mode in the payload cannot be caught this way. */
 @Component
 public class LiveDataCheck {
 

@@ -85,6 +85,23 @@ cd worker && npm test && npm run typecheck
 cd dashboard && npm install && npm test        # The main journey in Chrome, on a separate copy in Docker
 ```
 
+## See the charts
+
+Prometheus collects numbers from the service and Grafana draws them. Both are free, run in Docker, and start
+only when you ask:
+
+```sh
+docker compose --profile monitoring up --build -d
+```
+
+Open http://localhost:3001. The charts show webhooks received and delivered, how many are waiting and how
+late they are, how quickly servers answer, failed tries, and test results. Point at the `i` beside a
+title to see what it means. To stop only the charts:
+
+```sh
+docker compose stop prometheus grafana
+```
+
 ## Work on the dashboard
 
 `docker compose up --build` already includes it. To see changes as you make them, leave that running, sign

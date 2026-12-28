@@ -20,10 +20,8 @@ class IngestController {
 	record IngestResponse(EventStore.Outcome outcome) {
 	}
 
-	/**
-	 * Any 2xx tells the Worker to drop the event from the queue, so it is only sent once the event is
-	 * committed or can never be accepted. Everything else makes the queue try again.
-	 */
+	/** Any 2xx makes the Worker drop the event from the queue, so it is sent only once the event is committed or
+	 * can never be accepted. Everything else makes the queue try again. */
 	@PostMapping("/internal/events")
 	IngestResponse ingest(@Valid @RequestBody IncomingEvent event) {
 		return new IngestResponse(this.events.store(event));

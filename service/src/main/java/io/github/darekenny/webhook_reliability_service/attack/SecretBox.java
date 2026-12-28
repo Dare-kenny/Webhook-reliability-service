@@ -13,10 +13,8 @@ import javax.crypto.spec.SecretKeySpec;
 import io.github.darekenny.webhook_reliability_service.config.WebhookProperties;
 import org.springframework.stereotype.Component;
 
-/**
- * Encrypts secrets before they are stored, with a key that is not in the database. They cannot be
- * hashed like API keys, because signing needs the original value.
- */
+/** Encrypts secrets with a key that is not in the database. They cannot be hashed like API keys, because
+ * signing needs the original value. */
 @Component
 class SecretBox {
 
@@ -36,10 +34,8 @@ class SecretBox {
 		this.key = new SecretKeySpec(bytes, "AES");
 	}
 
-	/**
-	 * {@code place} says where the secret is stored. It is needed to decrypt, so a value copied to
-	 * another row is refused. The result is the nonce followed by the ciphertext.
-	 */
+	/** {@code place} says where the secret is stored, so a value copied to another row cannot be decrypted.
+	 * The result is the nonce followed by the ciphertext. */
 	byte[] encrypt(String secret, String place) {
 		byte[] nonce = new byte[NONCE_BYTES];
 		this.random.nextBytes(nonce); // Reusing one with the same key would break AES-GCM.

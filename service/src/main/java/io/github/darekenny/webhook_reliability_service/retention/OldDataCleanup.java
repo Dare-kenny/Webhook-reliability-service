@@ -33,10 +33,8 @@ class OldDataCleanup {
 		this.db = db;
 	}
 
-	/**
-	 * A minute after each start, so that waiting webhooks go first, then daily if the service stays up.
-	 * Render stops it when it is quiet, so a fixed time of day could be missed every day.
-	 */
+	/** A minute after each start, so that waiting webhooks go first, then daily. Render stops the service when it
+	 * is quiet, so a fixed time of day could be missed every day. */
 	@Scheduled(initialDelay = 1, fixedDelay = 24 * 60, timeUnit = TimeUnit.MINUTES)
 	void deleteOldData() {
 		OffsetDateTime limit = OffsetDateTime.now().minusDays(KEPT_DAYS);

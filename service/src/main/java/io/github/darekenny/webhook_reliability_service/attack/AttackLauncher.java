@@ -54,11 +54,8 @@ public class AttackLauncher {
 	public record Source(UUID eventId, Map<String, String> headers, @Size(max = 200_000) String body) {
 	}
 
-	/**
-	 * @param uniquePaths other ids to renew for each test, for handlers that remember event ids
-	 * @param earlierEvent the event that should have come first, for the wrong-order test
-	 * @param creditsAfterBoth credits expected once both have arrived, 1 when left out
-	 */
+	/** {@code uniquePaths} are other ids to renew for each test, and {@code earlierEvent} should have come first.
+	 * {@code creditsAfterBoth} is the number expected once both have arrived, 1 when left out. */
 	public record NewRun(Boolean testServer, @NotNull @Valid Source event, @NotNull String referencePath,
 			@Size(max = 10) List<@NotNull String> uniquePaths, String amountPath, String datePath,
 			@Valid Source earlierEvent, @Min(0) @Max(10) Integer creditsAfterBoth) {

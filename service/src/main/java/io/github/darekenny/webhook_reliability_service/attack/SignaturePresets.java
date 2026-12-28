@@ -6,10 +6,8 @@ import io.github.darekenny.webhook_reliability_service.attack.SignatureScheme.Al
 import io.github.darekenny.webhook_reliability_service.attack.SignatureScheme.Encoding;
 import io.github.darekenny.webhook_reliability_service.attack.SignatureScheme.Method;
 
-/**
- * Ready-made settings for known providers. They only fill in a form: nothing else in the service
- * knows a provider by name. A provider with no preset works the same way.
- */
+/** Ready-made settings for known providers. They only fill in a form: nothing else knows a provider by name,
+ * and one with no preset works the same way. */
 public final class SignaturePresets {
 
 	public record Preset(String name, SignatureScheme settings) {

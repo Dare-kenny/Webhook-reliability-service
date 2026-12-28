@@ -14,10 +14,8 @@ import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-/**
- * Signs in a request that has an Authorization header. A wrong token stops here with 401 instead of
- * falling back to the browser session, which SecurityConfig relies on when it skips the CSRF check.
- */
+/** Signs in a request that has an Authorization header. A wrong token gets 401 and never falls back to the
+ * browser session, because SecurityConfig skips the CSRF check for these requests. */
 class BearerFilter extends OncePerRequestFilter {
 
 	private static final String BEARER = "Bearer ";

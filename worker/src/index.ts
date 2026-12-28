@@ -1,9 +1,5 @@
-/**
- * Accepts webhooks while the Java service may be asleep:
- *   fetch      provider -> queue
- *   queue      queue -> Java service, retried until the service has stored the event
- *   scheduled  wakes the service so that due retries are sent
- */
+/** Accepts webhooks while the Java service may be asleep. fetch puts them in the queue, queue passes them to the
+ * service until it has stored them, and scheduled wakes the service to send due retries. */
 export interface Env {
   EVENTS: Queue<WebhookEvent>;
   SERVICE_URL: string;
@@ -34,10 +30,8 @@ const MAX_PER_MINUTE = 30;
 /** Render can take about a minute to wake. */
 const SERVICE_TIMEOUT_MS = 90_000;
 
-/**
- * Counts one key's webhooks. Cloudflare keeps one of these for each key, worldwide, so the count is exact.
- * It is saved, because Cloudflare removes an idle object from memory within seconds.
- */
+/** Counts one key's webhooks exactly, because Cloudflare keeps only one of these per key, worldwide.
+ * It is saved, because an idle object is removed from memory within seconds. */
 export class KeyLimit {
   private readonly storage: DurableObjectStorage;
 
@@ -99,7 +93,7 @@ export default {
   },
 
   async scheduled(_controller, env): Promise<void> {
-    const response = await fetch(`${env.SERVICE_URL}/actuator/health/liveness`, {
+    const response = await fetch(`${env.SERVICE_URL}/livez`, {
       signal: AbortSignal.timeout(SERVICE_TIMEOUT_MS),
     });
     console.log(`Wake-up call: ${response.status}`);

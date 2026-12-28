@@ -1,8 +1,5 @@
-// A small shop that credits customers, for trying the attack tests. Needs only Node:
-//   node examples/shop.mjs VERIFICATION_CODE SIGNING_SECRET CHECK_SECRET
-// Start it with only the code to verify the endpoint, then again with the secrets once you have them.
-// Or send the secrets to POST /setup while it runs, as the Postman collection does.
-// Add --buggy to see the tests fail: it ignores signatures and can credit the same payment twice.
+// A small shop for the attack tests: node examples/shop.mjs VERIFICATION_CODE SIGNING_SECRET CHECK_SECRET
+// The secrets can also be sent later to POST /setup. Add --buggy to see the tests fail.
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 import { setTimeout as sleep } from "node:timers/promises";

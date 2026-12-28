@@ -67,10 +67,8 @@ public class AttackRuns {
 			String responseSnippet) {
 	}
 
-	/**
-	 * A run lives in this process, so any run still open at startup was cut off. It is not resumed:
-	 * sending part of a duplicate test again would change the result.
-	 */
+	/** A run lives in this process, so one still open at startup was cut off. It is not resumed, because sending
+	 * part of a duplicate test again would change the result. */
 	@PostConstruct
 	void closeInterrupted() {
 		interrupt(ATTACK_RUNS.STATUS.eq("RUNNING"));

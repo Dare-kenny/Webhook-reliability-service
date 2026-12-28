@@ -70,10 +70,8 @@ class EventController {
 	record Replay(UUID deliveryId) {
 	}
 
-	/**
-	 * Newest first, one page at a time. {@code before} is the last id of the page already shown, so
-	 * events that arrive in the meantime cannot shift the next page.
-	 */
+	/** Newest first, one page at a time. {@code before} is the last id already shown, so events that arrive in the
+	 * meantime cannot shift the next page. */
 	@GetMapping
 	List<EventSummary> list(@CurrentUser UUID userId, @RequestParam UUID endpointId,
 			@RequestParam(required = false) UUID before) {

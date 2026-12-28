@@ -6,10 +6,8 @@ import java.util.Optional;
 
 import org.springframework.stereotype.Component;
 
-/**
- * Checks that a user controls a server, by looking for their code at a fixed path on it. The path is
- * at the root, so someone who only controls one page on a shared host cannot pass.
- */
+/** Checks that a user controls a server, by looking for their code at a fixed path. It is at the root, so
+ * controlling one page on a shared host is not enough. */
 @Component
 public class OwnershipCheck {
 

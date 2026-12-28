@@ -8,10 +8,8 @@ import io.github.darekenny.webhook_reliability_service.config.WebhookProperties;
 import org.apache.hc.client5.http.DnsResolver;
 import org.springframework.stereotype.Component;
 
-/**
- * Looks up host names for SafeHttpClient and refuses private networks (SSRF protection). It runs on
- * every call because a host name can be pointed somewhere else after the endpoint was created.
- */
+/** Looks up host names for SafeHttpClient and refuses private networks (SSRF protection). It runs on every call,
+ * because a host name can be pointed somewhere else later. */
 @Component
 class TargetGuard implements DnsResolver {
 

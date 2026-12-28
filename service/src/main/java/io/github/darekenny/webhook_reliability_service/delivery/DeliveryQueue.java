@@ -9,6 +9,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 
 import io.github.darekenny.webhook_reliability_service.config.WebhookProperties;
+import io.github.darekenny.webhook_reliability_service.monitoring.Metrics;
 import io.github.darekenny.webhook_reliability_service.outbound.CallResult;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
@@ -28,10 +29,8 @@ import static io.github.darekenny.webhook_reliability_service.jooq.Tables.DELIVE
 import static io.github.darekenny.webhook_reliability_service.jooq.Tables.ENDPOINTS;
 import static io.github.darekenny.webhook_reliability_service.jooq.Tables.EVENTS;
 
-/**
- * The deliveries table used as a job queue. All times come from the database clock, so workers with
- * different clocks still agree on what is due.
- */
+/** The deliveries table used as a job queue. All times come from the database clock, so that every worker
+ * agrees on what is due. */
 @Component
 public class DeliveryQueue {
 
@@ -60,11 +59,14 @@ public class DeliveryQueue {
 
 	private final Semaphore signal = new Semaphore(0);
 
-	DeliveryQueue(DSLContext db, JsonMapper json, WebhookProperties properties) {
+	DeliveryQueue(DSLContext db, JsonMapper json, WebhookProperties properties, Metrics metrics) {
 		this.db = db;
 		this.json = json;
 		this.settings = properties.delivery();
 		this.backoff = new Backoff(this.settings.baseDelay(), this.settings.maxDelay());
+		metrics.watch("waiting.now", this, queue -> queue.backlog().now());
+		metrics.watch("waiting.retry", this, queue -> queue.backlog().later());
+		metrics.watch("waiting.late.seconds", this, queue -> queue.backlog().late().toMillis() / 1000.0);
 	}
 
 	/** attemptNumber also proves ownership: see {@link #finish}. */
@@ -89,10 +91,8 @@ public class DeliveryQueue {
 		}
 	}
 
-	/**
-	 * Takes up to {@code limit} due deliveries. SKIP LOCKED lets several workers claim at once without
-	 * waiting for, or double-claiming, each other's rows. The transaction ends before any HTTP call.
-	 */
+	/** Takes up to {@code limit} due deliveries. SKIP LOCKED lets several workers claim at once without waiting or
+	 * claiming a row twice. The transaction ends before any HTTP call. */
 	@Transactional
 	public List<Job> claim(int limit) {
 		var isDue = DELIVERIES.STATUS.in(DSL.inline(PENDING), DSL.inline(DELIVERING)).and(DELIVERIES.DUE_AT.le(NOW));
@@ -140,10 +140,8 @@ public class DeliveryQueue {
 					this.json.readValue(r.value5().data(), HEADERS), r.value6()));
 	}
 
-	/**
-	 * The due deliveries that fit in each user's share: their place in the user's own line, plus what
-	 * the user already has in progress. Without this, one user's slow server could take every slot.
-	 */
+	/** The due deliveries within each user's share: their place in the user's line, plus what is already in progress.
+	 * Without this, one user's slow server could take every slot. */
 	private Select<Record1<UUID>> withinUserLimits(Condition isDue) {
 		var line = DSL
 			.select(DELIVERIES.ID, ENDPOINTS.USER_ID,
@@ -175,10 +173,8 @@ public class DeliveryQueue {
 			.where(line.field("place", Integer.class).plus(inProgress).le(this.settings.concurrencyPerUser()));
 	}
 
-	/**
-	 * Saves the result of an attempt. A worker whose lease ran out may still finish later; by then
-	 * attempt_count has moved on, so its update matches nothing and cannot undo the new owner's work.
-	 */
+	/** Saves the result of an attempt. If a worker finishes after losing its lease, attempt_count has moved on, so
+	 * its update matches nothing and cannot undo the new owner's work. */
 	@Transactional
 	public void finish(Job job, CallResult result) {
 		this.db.update(DELIVERY_ATTEMPTS)
@@ -225,6 +221,22 @@ public class DeliveryQueue {
 			return Duration.ofSeconds(1);
 		}
 		return wait.compareTo(this.settings.maxIdle()) < 0 ? wait : this.settings.maxIdle();
+	}
+
+	/** {@code late} is how long the oldest one has been due. Deliveries being sent are in neither count. */
+	record Backlog(int now, int later, Duration late) {
+	}
+
+	Backlog backlog() {
+		var isDue = DELIVERIES.DUE_AT.le(NOW);
+		return this.db
+			.select(DSL.count().filterWhere(isDue),
+					DSL.count().filterWhere(DELIVERIES.STATUS.eq(DSL.inline(PENDING)).andNot(isDue)),
+					DSL.min(DELIVERIES.DUE_AT).filterWhere(isDue), NOW)
+			.from(DELIVERIES)
+			.where(DELIVERIES.STATUS.in(DSL.inline(PENDING), DSL.inline(DELIVERING)))
+			.fetchSingle(r -> new Backlog(r.value1(), r.value2(),
+					r.value3() == null ? Duration.ZERO : Duration.between(r.value3(), r.value4())));
 	}
 
 	private static Field<OffsetDateTime> fromNow(Duration duration) {

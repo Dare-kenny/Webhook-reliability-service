@@ -28,10 +28,8 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
-/**
- * A real webhook from the developer's provider, used as a mould. Only the fields the developer points
- * at are changed, so the service needs no knowledge of the format.
- */
+/** A real webhook from the developer's provider, used as a mould. Only the fields they point at are changed,
+ * so the service needs no knowledge of the format. */
 final class SampleWebhook {
 
 	private static final DateTimeFormatter WITH_SPACE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");

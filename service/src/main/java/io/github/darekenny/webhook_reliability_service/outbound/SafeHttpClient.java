@@ -27,13 +27,8 @@ import org.apache.hc.core5.http.io.entity.ByteArrayEntity;
 import org.apache.hc.core5.util.Timeout;
 import org.springframework.stereotype.Component;
 
-/**
- * Calls servers chosen by users. Every outcome, including a failure, comes back as a result.
- *
- * <p>Apache's client is used because it lets TargetGuard do the DNS lookup. The address that was
- * checked is then the address that is connected to. With the JDK client those are two lookups, and a
- * hostile DNS server could answer them differently.
- */
+/** Calls servers chosen by users. A failure comes back as a result too. Apache's client lets TargetGuard do the
+ * only DNS lookup, so a hostile DNS server cannot give a second, different answer. */
 @Component
 public class SafeHttpClient {
 

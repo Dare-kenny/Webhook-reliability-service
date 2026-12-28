@@ -1,0 +1,8 @@
+# Collects the service's numbers every 5 seconds. For your own computer only: see decision 42.
+global:
+  scrape_interval: 5s
+scrape_configs:
+  - job_name: service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["service:9091"]

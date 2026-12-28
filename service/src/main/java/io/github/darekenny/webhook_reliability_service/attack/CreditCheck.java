@@ -50,11 +50,8 @@ class CreditCheck {
 						+ " credits for a payment that does not exist. It must answer 0");
 	}
 
-	/**
-	 * Watches for the whole wait even when the number is already right, because a second credit can
-	 * arrive late. Stops early only when there are too many, which cannot get better. The gaps double,
-	 * so a test needs about five calls.
-	 */
+	/** Watches for the whole wait, because a second credit can arrive late. Stops early only when there are too
+	 * many. The gaps double, so a test needs about five calls. */
 	Reading watch(Target target, String reference, int expected) throws InterruptedException {
 		long end = System.nanoTime() + this.wait.toNanos();
 		Duration gap = this.wait.dividedBy(20);

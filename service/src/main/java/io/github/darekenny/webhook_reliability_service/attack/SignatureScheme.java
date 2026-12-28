@@ -16,10 +16,8 @@ import javax.crypto.spec.SecretKeySpec;
 
 import io.github.darekenny.webhook_reliability_service.outbound.ForwardedHeaders;
 
-/**
- * How a provider signs webhooks, described by the developer. {@code signedText} and
- * {@code headerValue} are templates, which is what lets one class cover many providers.
- */
+/** How a provider signs webhooks, described by the developer. {@code signedText} and {@code headerValue} are
+ * templates, which lets one class cover many providers. */
 public record SignatureScheme(Method method, String header, String timestampHeader, Algorithm algorithm,
 		Encoding encoding, String signedText, String headerValue) {
 

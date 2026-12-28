@@ -10,10 +10,8 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 
-/**
- * The caller, whether they signed in with GitHub or sent an API key. Controllers only need the id.
- * Serializable because it is saved with the browser session.
- */
+/** The caller, whether they signed in with GitHub or sent an API key.
+ * Serializable because it is saved with the browser session. */
 public record UserPrincipal(UUID id, String role) implements OAuth2User, Serializable {
 
 	/** Signed in through the browser. Only this role can manage API keys. */

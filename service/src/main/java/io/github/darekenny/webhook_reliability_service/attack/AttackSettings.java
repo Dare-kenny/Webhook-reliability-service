@@ -94,10 +94,8 @@ public class AttackSettings {
 		return new SavedSignature(scheme, made);
 	}
 
-	/**
-	 * Saves first and tests second. The developer cannot put the secret on their server before they
-	 * have it, so the first test normally reports a problem.
-	 */
+	/** Saves first and tests second. The developer cannot install a secret before they have it, so the first test
+	 * normally reports a problem. */
 	public SavedCheck saveCheck(UUID endpointId, URI target, String url, boolean newSecret) {
 		URI check = requireSameServer(target, url);
 		byte[] current = this.db.select(CHECK_SETTINGS.SECRET)

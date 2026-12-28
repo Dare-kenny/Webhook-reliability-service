@@ -19,6 +19,7 @@ import io.github.darekenny.webhook_reliability_service.account.RandomText;
 import io.github.darekenny.webhook_reliability_service.attack.AttackRuns.Outcome;
 import io.github.darekenny.webhook_reliability_service.attack.AttackRuns.Request;
 import io.github.darekenny.webhook_reliability_service.attack.AttackRuns.Result;
+import io.github.darekenny.webhook_reliability_service.monitoring.Metrics;
 import io.github.darekenny.webhook_reliability_service.outbound.CallResult;
 import io.github.darekenny.webhook_reliability_service.outbound.OwnershipCheck;
 import io.github.darekenny.webhook_reliability_service.outbound.SafeHttpClient;
@@ -26,10 +27,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-/**
- * Sends the difficult webhooks and judges what happened. Each test uses its own payment reference, so
- * one test cannot affect another. Nothing here goes through the delivery queue, which would retry it.
- */
+/** Sends the difficult webhooks and judges the result. Each test has its own payment reference, so none affects
+ * another. Nothing here uses the delivery queue, which would retry it. */
 @Component
 class AttackRunner {
 
@@ -47,11 +46,16 @@ class AttackRunner {
 
 	private final AttackRuns runs;
 
-	AttackRunner(SafeHttpClient http, OwnershipCheck ownership, CreditCheck credits, AttackRuns runs) {
+	private final Metrics metrics;
+
+	AttackRunner(SafeHttpClient http, OwnershipCheck ownership, CreditCheck credits, AttackRuns runs,
+			Metrics metrics) {
 		this.http = http;
 		this.ownership = ownership;
 		this.credits = credits;
 		this.runs = runs;
+		this.metrics = metrics;
+		metrics.countTests(Outcome.class);
 	}
 
 	/** {@code check} and {@code earlier} may be null. */
@@ -115,6 +119,7 @@ class AttackRunner {
 					: attack.attack().run(job);
 			this.runs.save(job.runId(), i + 1, new Result(attack.name(), verdict.outcome(), verdict.reason(),
 					verdict.expected(), verdict.found(), verdict.requests()));
+			this.metrics.tested(verdict.outcome());
 			stopped |= i == 0 && verdict.outcome() == Outcome.FAILED;
 		}
 		return stopped ? "The normal webhook failed. Fix that first" : null;

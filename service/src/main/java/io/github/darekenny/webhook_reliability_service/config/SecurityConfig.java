@@ -9,6 +9,8 @@ import io.github.darekenny.webhook_reliability_service.account.Accounts;
 import io.github.darekenny.webhook_reliability_service.account.ApiKeys;
 import io.github.darekenny.webhook_reliability_service.account.UserPrincipal;
 import jakarta.servlet.DispatcherType;
+import org.springframework.boot.actuate.autoconfigure.web.server.ConditionalOnManagementPort;
+import org.springframework.boot.actuate.autoconfigure.web.server.ManagementPortType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -46,6 +48,18 @@ class SecurityConfig {
 			.build();
 	}
 
+	/** Prometheus cannot sign in, so its numbers are open, but only on an unpublished port of their own.
+	 * Without that port, as online, this rule does not exist and the path is denied. */
+	@Bean
+	@Order(0)
+	@ConditionalOnManagementPort(ManagementPortType.DIFFERENT)
+	SecurityFilterChain numbers(HttpSecurity http) {
+		return http.securityMatcher("/actuator/prometheus")
+			.authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
+			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+			.build();
+	}
+
 	/** Users: an API key for scripts, or a GitHub sign-in for the dashboard. */
 	@Bean
 	@Order(2)
@@ -53,7 +67,7 @@ class SecurityConfig {
 		return http
 			.authorizeHttpRequests(requests -> requests.dispatcherTypeMatchers(DispatcherType.ERROR, DispatcherType.FORWARD)
 				.permitAll()
-				.requestMatchers("/actuator/health/**")
+				.requestMatchers("/livez")
 				.permitAll()
 				.requestMatchers(HttpMethod.GET, DashboardConfig.PAGES)
 				.permitAll()
@@ -82,10 +96,8 @@ class SecurityConfig {
 			.build();
 	}
 
-	/**
-	 * Starting to sign in already creates a session, which anyone can do. Those end after 30 minutes, so
-	 * that visitors cannot fill the database. Only a finished sign-in lasts.
-	 */
+	/** Anyone can start to sign in, which creates a session. Those end after 30 minutes, so that visitors cannot
+	 * fill the database. Only a finished sign-in lasts. */
 	private static AuthenticationSuccessHandler stayingSignedIn() {
 		return (request, response, user) -> {
 			request.getSession().setMaxInactiveInterval((int) STAY_SIGNED_IN.toSeconds());

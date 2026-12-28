@@ -187,7 +187,8 @@ class WebhookFlowTests {
 		call("POST", "/internal/events", null, Map.of(), 401);
 		call("POST", "/internal/events", this.apiKey, Map.of(), 401);
 		call("GET", "/actuator/info", null, null, 401);
-		call("GET", "/actuator/health/liveness", null, null, 200);
+		call("GET", "/actuator/prometheus", null, null, 401);
+		call("GET", "/livez", null, null, 200);
 	}
 
 	@Test

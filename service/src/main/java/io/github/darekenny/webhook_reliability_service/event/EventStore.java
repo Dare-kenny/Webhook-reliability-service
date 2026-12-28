@@ -3,6 +3,7 @@ package io.github.darekenny.webhook_reliability_service.event;
 import java.util.UUID;
 
 import io.github.darekenny.webhook_reliability_service.delivery.DeliveryQueue;
+import io.github.darekenny.webhook_reliability_service.monitoring.Metrics;
 import org.jooq.DSLContext;
 import org.jooq.JSONB;
 import org.slf4j.Logger;
@@ -35,16 +36,26 @@ public class EventStore {
 
 	private final JsonMapper json;
 
+	private final Metrics metrics;
+
 	EventStore(DSLContext db, TransactionTemplate transaction, DeliveryQueue queue, LiveDataCheck liveData,
-			JsonMapper json) {
+			JsonMapper json, Metrics metrics) {
 		this.db = db;
 		this.transaction = transaction;
 		this.queue = queue;
 		this.liveData = liveData;
 		this.json = json;
+		this.metrics = metrics;
+		metrics.countReceived(Outcome.class);
 	}
 
 	public Outcome store(IncomingEvent event) {
+		Outcome outcome = save(event);
+		this.metrics.received(outcome);
+		return outcome;
+	}
+
+	private Outcome save(IncomingEvent event) {
 		if (this.liveData.looksLive(event.body())) {
 			log.warn("Rejected event {}: it is marked as live-mode data", event.id());
 			return Outcome.LIVE_DATA_REJECTED;
@@ -57,10 +68,8 @@ public class EventStore {
 		return outcome;
 	}
 
-	/**
-	 * The event and its delivery commit together, so neither exists without the other. The exception is
-	 * an unverified endpoint: its events are kept, and can be replayed once the owner verifies it.
-	 */
+	/** The event and its delivery commit together, so neither exists without the other. An unverified endpoint's
+	 * events are only kept, and can be replayed once the owner verifies it. */
 	private Outcome insert(IncomingEvent event) {
 		var endpoint = this.db.select(ENDPOINTS.ID, ENDPOINTS.VERIFIED_AT)
 			.from(ENDPOINTS)

@@ -12,10 +12,8 @@ import javax.crypto.spec.SecretKeySpec;
 import io.github.darekenny.webhook_reliability_service.config.WebhookProperties;
 import org.springframework.stereotype.Component;
 
-/**
- * Makes the keys in receiving addresses: 16 random bytes, then the first 8 bytes of their signature.
- * The Worker has the same secret, so it can refuse made-up keys without asking the database.
- */
+/** Makes the keys in receiving addresses: 16 random bytes, then the first 8 bytes of their signature.
+ * The Worker has the same secret, so it can refuse made-up keys without asking the database. */
 @Component
 public class IngestKeys {
 

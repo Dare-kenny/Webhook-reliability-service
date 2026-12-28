@@ -6,16 +6,15 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 
 import io.github.darekenny.webhook_reliability_service.config.WebhookProperties;
+import io.github.darekenny.webhook_reliability_service.monitoring.Metrics;
 import io.github.darekenny.webhook_reliability_service.outbound.CallResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.stereotype.Component;
 
-/**
- * One thread claims due deliveries and hands each to its own virtual thread. It claims only as many
- * as it has free slots, so work it cannot start yet stays available to other workers.
- */
+/** One thread claims due deliveries and gives each its own virtual thread. It claims only as many as it has free
+ * slots, so other workers can take the rest. */
 @Component
 class Dispatcher implements SmartLifecycle {
 
@@ -27,6 +26,8 @@ class Dispatcher implements SmartLifecycle {
 
 	private final DeliveryClient client;
 
+	private final Metrics metrics;
+
 	private final WebhookProperties.Delivery settings;
 
 	private final Semaphore slots;
@@ -35,9 +36,10 @@ class Dispatcher implements SmartLifecycle {
 
 	private Thread loop;
 
-	Dispatcher(DeliveryQueue queue, DeliveryClient client, WebhookProperties properties) {
+	Dispatcher(DeliveryQueue queue, DeliveryClient client, Metrics metrics, WebhookProperties properties) {
 		this.queue = queue;
 		this.client = client;
+		this.metrics = metrics;
 		this.settings = properties.delivery();
 		this.slots = new Semaphore(this.settings.concurrency());
 	}
@@ -112,7 +114,7 @@ class Dispatcher implements SmartLifecycle {
 
 	private void deliver(DeliveryQueue.Job job) {
 		try {
-			CallResult result = this.client.send(job);
+			CallResult result = this.metrics.sending(() -> this.client.send(job));
 			this.queue.finish(job, result);
 			log.info("Delivery {} attempt {}: {}", job.deliveryId(), job.attemptNumber(),
 					result.error() != null ? result.error() : result.statusCode());

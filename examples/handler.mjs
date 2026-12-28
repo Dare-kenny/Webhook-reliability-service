@@ -1,5 +1,4 @@
-// A stand-in for a developer's server, for trying the service locally. Needs only Node:
-//   node examples/handler.mjs YOUR_VERIFICATION_CODE
+// A stand-in for a developer's server: node examples/handler.mjs YOUR_VERIFICATION_CODE
 // POST /webhook replies 200. POST /broken always replies 500, to show retries.
 import { createServer } from "node:http";
 

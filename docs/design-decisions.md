@@ -339,6 +339,28 @@ with 100,000 requests a day, which is as many as the Worker itself can receive.
 for about 3,300 webhooks a day, which one key could use in about 2 hours. The same object could enforce a
 daily limit if that happens.
 
+## 42. Monitoring numbers exist only on your own computer
+
+Prometheus works by asking the service for its numbers every 5 seconds, which would never let Render or
+Neon sleep. So the numbers are switched on by `compose.yaml` and stay off online, where the logs that Render
+and Cloudflare already keep are enough.
+
+- They have their own port, which Docker does not publish, because Prometheus has no way to sign in. The
+  security rule that opens them exists only when there is such a port.
+- `Metrics.java` names every number we made, so it is easy to check that none of them contains a user, an
+  address or a key. A test looks for them too.
+- The number of waiting webhooks comes from the database, not from adding and subtracting in memory, so it
+  is right after a restart. It is worked out only when Prometheus asks.
+- The health check moved to `/livez` on the main port. Its old address would have moved to the private port.
+
+**Cost:** there are no live charts of the online service, so a problem there has to be found in its logs.
+
+## 43. Each chart answers one question
+
+"Is it falling behind?" is answered by how late the oldest webhook is, not only by how many are waiting. A
+hundred waiting for an hour is a problem, and a hundred waiting for a second is not. Webhooks waiting for a
+planned retry are counted apart, because those mean that a developer's server is failing, not ours.
+
 ## Known gaps
 
 - **Live data:** the check only catches payloads that state their mode. Attack tests also need the

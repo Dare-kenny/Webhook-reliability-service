@@ -1,7 +1,5 @@
-// The main journey in a real browser: sign in, add a server, receive a webhook, run the tests, read the
-// report. Needs Docker and Chrome (or CHANNEL=msedge for Edge). Uses ports 18080, 13100 and 3000.
-//   npm test                 builds a separate copy of the service, and removes it at the end
-//   npm test -- --shots DIR  also saves a picture of each page, for a computer and a phone
+// The main journey in a real browser. Needs Docker, Chrome (or CHANNEL=msedge) and ports 18080, 13100 and 3000.
+// npm test runs it on a separate copy. npm test -- --shots DIR also saves a picture of each page.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:http";
@@ -69,7 +67,7 @@ try {
   // Another program on port 3000 would receive this test's webhooks.
   assert.ok(await fetch(SHOP).then(() => false, () => true), "Port 3000 is in use. Stop that program first");
   compose("up", "--build", "-d");
-  await until("the service", async () => (await fetch(`${SITE}/actuator/health/liveness`)).ok);
+  await until("the service", async () => (await fetch(`${SITE}/livez`)).ok);
 
   browser = await chromium.launch({ channel: process.env.CHANNEL ?? "chrome" });
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
@@ -124,7 +122,7 @@ try {
   shop = spawn(process.execPath, ["examples/shop.mjs", code], { cwd: ROOT, stdio: "ignore" });
   await until("the shop", async () => (await fetch(SHOP)).status === 404);
   await click("Check my server");
-  await sees("Send webhooks to it");
+  await sees("Copy this address into your payment provider"); // The step's title is there from the start.
   await look("webhook-address");
   const address = await page.locator(".copyable code").textContent();
   assert.match(address, /^http:\/\/localhost:8787\/in\/[\w-]{32}$/);

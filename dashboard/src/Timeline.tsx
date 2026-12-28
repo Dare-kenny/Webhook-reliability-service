@@ -19,10 +19,8 @@ function span(ms: number): string {
   return count(Number((ms / 3_600_000).toFixed(1)), "hour");
 }
 
-/**
- * One row for each webhook sent, all on the same clock. Bars that start together were sent together.
- * Everything the bars show is also written in the row.
- */
+/** One row for each webhook sent, all on the same clock, so bars that start together were sent together.
+ * Everything the bars show is also written in the row. */
 export function Timeline({ moments }: { moments: Moment[] }) {
   if (moments.length === 0) return null;
   const first = Math.min(...moments.map((moment) => moment.start));

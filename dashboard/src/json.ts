@@ -1,9 +1,7 @@
 const TOKEN = /"(?:\\.|[^"\\])*"|[{}[\],:]|[^\s{}[\],:"]+/g;
 
-/**
- * Adds line breaks and nothing else. JSON.stringify(JSON.parse(text)) would change what is shown,
- * because long numbers lose digits and 1.50 becomes 1.5. Null when the text is not JSON.
- */
+/** Adds line breaks only, because JSON.stringify(JSON.parse(text)) would lose digits of long numbers.
+ * Null when the text is not JSON. */
 export function indent(text: string): string | null {
   try {
     JSON.parse(text);

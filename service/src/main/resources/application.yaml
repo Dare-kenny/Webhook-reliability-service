@@ -54,6 +54,9 @@ management:
     health:
       probes:
         enabled: true
+        # /livez on the main port, for the Worker's wake-up call. It stays there when compose.yaml gives
+        # the monitoring numbers a port of their own.
+        add-additional-paths: true
 
 webhooks:
   # Shared with the Cloudflare Worker. No default: the service refuses to start without it.

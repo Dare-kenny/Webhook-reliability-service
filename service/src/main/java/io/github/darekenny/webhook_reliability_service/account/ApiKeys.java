@@ -73,10 +73,7 @@ public class ApiKeys {
 			.fetchOptional(API_KEYS.USER_ID);
 	}
 
-	/**
-	 * A fast hash is right here. Slow ones like bcrypt protect short passwords that can be guessed,
-	 * and a key is 256 random bits.
-	 */
+	/** A fast hash is right here. Slow ones like bcrypt protect passwords that can be guessed, not 256 random bits. */
 	private static String hash(String key) {
 		try {
 			byte[] digest = MessageDigest.getInstance("SHA-256").digest(key.getBytes(StandardCharsets.UTF_8));

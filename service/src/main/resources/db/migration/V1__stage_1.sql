@@ -21,6 +21,7 @@ CREATE TABLE events (
 CREATE INDEX events_endpoint_received_idx ON events (endpoint_id, received_at);
 
 -- One job to get an event to its endpoint. A replay is a new row, so old history is kept.
+
 -- due_at has two meanings: for PENDING, when to try next; for DELIVERING, when the lease expires
 -- and another worker may take over.
 CREATE TABLE deliveries (

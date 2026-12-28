@@ -59,10 +59,8 @@ class AttackController {
 	record StartedRun(UUID id) {
 	}
 
-	/**
-	 * Each part is null until it has been saved. The secrets are left out. {@code lastRequest} is what the
-	 * newest run was started with, so that the same tests can be run again after a fix.
-	 */
+	/** Each part is null until it has been saved, and secrets are left out. {@code lastRequest} is what the newest
+	 * run was started with, so that the same tests can be run again after a fix. */
 	record TestSetup(SignatureScheme signature, String checkUrl, AttackLauncher.NewRun lastRequest) {
 	}
 

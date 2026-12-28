@@ -209,4 +209,4 @@ and 20 in 24 hours.
 
 ## What is planned
 
-**Stage 4:** the dashboard is built. Monitoring, load tests and the public launch come next.
+**Stage 4:** the dashboard and monitoring are built. Load tests and the public launch come next.

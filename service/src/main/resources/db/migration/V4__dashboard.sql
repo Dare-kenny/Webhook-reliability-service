@@ -1,5 +1,6 @@
 -- The jOOQ generator replays these scripts in a database that names constraints differently, and it
 -- needs nothing from this one.
+
 -- [jooq ignore start]
 
 -- Deleting an endpoint removes everything that belongs to it.
