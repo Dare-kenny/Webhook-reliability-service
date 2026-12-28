@@ -7,7 +7,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import io.github.darekenny.webhook_reliability_service.account.RandomText;
-import io.github.darekenny.webhook_reliability_service.delivery.OwnershipCheck;
+import io.github.darekenny.webhook_reliability_service.outbound.OwnershipCheck;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -80,7 +80,7 @@ class EndpointController {
 
 	/** No transaction is open while the user's server is called. */
 	@PostMapping("/{id}/verify")
-	Endpoint verify(@CurrentUser UUID userId, @PathVariable UUID id) throws InterruptedException {
+	Endpoint verify(@CurrentUser UUID userId, @PathVariable UUID id) {
 		var mine = ENDPOINTS.ID.eq(id).and(ENDPOINTS.USER_ID.eq(userId));
 		var target = this.db.select(ENDPOINTS.TARGET_URL, USERS.VERIFICATION_CODE)
 			.from(ENDPOINTS)

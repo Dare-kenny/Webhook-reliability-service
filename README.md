@@ -1,10 +1,12 @@
 # Webhook reliability service
 
 Catches test payment webhooks, delivers them with retries, and keeps a full history of every attempt.
-Attack tests for webhook handlers come next. See the [project plan](docs/project-plan.md) and the
+Then it attacks your webhook handler
+with duplicates, forgeries, late and out-of-order events, and reports what it got wrong. It works with any
+provider that signs with HMAC or a fixed token. See the [project plan](docs/project-plan.md) and the
 [design decisions](docs/design-decisions.md).
 
-**Status:** in progress, stage 2 of 4. Use test-mode data only.
+**Status:** in progress, stage 3 of 4. Use test-mode data only.
 
 ```
 provider -> worker/ (Cloudflare Worker + Queue) -> service/ (Spring Boot + Postgres) -> your handler
@@ -60,6 +62,13 @@ curl localhost:8080/api/events/EVENT_ID -H "Authorization: Bearer YOUR_KEY"
 | `GET /api/events?endpointId=` | Lists the latest events for an endpoint |
 | `GET /api/events/{id}` | Shows an event with every delivery and attempt |
 | `POST /api/events/{id}/replay` | Delivers an event again |
+| `GET /api/signature-presets` | Lists ready-made signature settings |
+| `PUT /api/endpoints/{id}/signature` | Saves how your provider signs webhooks |
+| `PUT /api/endpoints/{id}/check` | Saves where to ask how many times a payment was credited |
+| `POST /api/endpoints/{id}/attack-runs` | Starts the attack tests |
+| `GET /api/attack-runs/{id}` | Shows progress, then the report |
+
+For the attack tests, follow [using the service](docs/using-the-service.md#run-the-attack-tests).
 
 ## Tests
 

@@ -16,7 +16,7 @@ Cloudflare Queues can deliver a message more than once. The ID is made before th
 queue, so a second copy hits the primary key and is ignored (`ON CONFLICT DO NOTHING`).
 
 If a provider sends the same webhook twice, those are two events, on purpose. Handling that is the
-developer's job, and it is what this product will test.
+developer's job, and it is what the attack tests check.
 
 ## 3. The queue message is removed only after the database commit
 
@@ -96,7 +96,7 @@ semaphore caps them at 20, and the dispatcher claims only as many jobs as it has
 - The Worker has its own token, which opens only `/internal`. Paths are denied unless listed.
 - Targets on private networks are refused on every attempt, and redirects are not followed.
 - Replies are cut to 1 KB and must finish within 15 seconds.
-- Payloads marked as live, such as Paystack's `data.domain = "live"`, are dropped before storage.
+- Payloads marked as live, with `domain = "live"` or `livemode = true`, are dropped before storage.
 
 ## 15. Sign in with GitHub, then use API keys
 
@@ -135,13 +135,14 @@ against that, but it needs the user set on every pooled connection, including fo
 ## 19. URL ownership is proved with a file
 
 The user publishes a code at `/.well-known/webhook-reliability.txt`. Without this, anyone could aim the
-service, and later its attack tests, at a stranger's server. The path is at the root, so controlling
+service and its attack tests at a stranger's server. The path is at the root, so controlling
 one page on a shared host is not enough. DNS records would also prove ownership but do not work for
 local servers or free hosting subdomains.
 
 Events for an unverified endpoint are kept but not sent, so nothing is lost during setup.
 
-**Cost:** ownership is checked once. If a domain later changes hands, its endpoint stays verified.
+**Cost:** ordinary deliveries rely on one check. If a domain later changes hands, they continue. Attack
+runs check again each time (see 29).
 
 ## 20. At most 5 deliveries at a time per user
 
@@ -151,12 +152,81 @@ moment could go slightly over, which is harmless.
 
 **Cost:** the query looks at all due deliveries, so a very large backlog would make claims slower.
 
+## 21. The address that is checked is the address that is called
+
+Checking a host name and then connecting looks the name up twice. A hostile DNS server could give a
+public address first and a private one second (DNS rebinding). Apache HttpClient lets our private
+network check do the lookup itself, so there is only one answer. The JDK's client does not allow this.
+
+**Cost:** one more dependency.
+
+## 22. Signature schemes are settings, not code
+
+Providers differ in the header, the algorithm, the encoding, and what text is signed. Two small templates,
+such as `{timestamp}.{body}` and `t={timestamp},v1={signature}`, cover those differences. A new provider needs no
+release, and presets only fill in the same settings.
+
+**Cost:** public-key signatures cannot be supported, because only the provider holds the private key.
+
+## 23. The service makes the signing secret
+
+Some providers sign with the same key that calls their API. We should never hold a key that can move
+money, so by default the developer puts our random secret on their test server. They can use their own
+test secret instead. Keys that look live are refused, but only if the key itself says so.
+
+Secrets are encrypted with AES-GCM and a key kept outside the database. They cannot be hashed like API
+keys, because signing needs the original. Each value is tied to its endpoint and purpose, so copying it
+to another row makes it unreadable.
+
+**Cost:** losing `SECRETS_KEY` makes every saved secret useless, and there is no key rotation yet.
+
+## 24. Tests are judged by credits, not replies
+
+A `200` does not prove that a customer was credited once, and some handlers answer `200` to a forged
+webhook and ignore it. Only the developer's server knows, so it reports the number of credits through a
+small signed address. Without that address the report says "Check this yourself" and does not guess.
+
+Each test watches for the full 10 seconds, because many handlers credit after replying and a second
+credit can arrive late. Before a run, the service asks about a payment that does not exist. An answer
+other than 0 stops the run, because the results could not be trusted.
+
+**Cost:** a run takes up to about 80 seconds, and a handler slower than 10 seconds fails wrongly.
+
+## 25. The normal webhook is tested first
+
+A handler that rejects everything would pass every forged test. If a correct webhook is not accepted
+and credited, the run stops and the other tests are skipped.
+
+## 26. Each test has its own payment reference
+
+Tests would otherwise affect each other: a handler that remembers the first payment would ignore the
+rest. The new reference is written into the developer's own sample webhook and the body is signed
+again. Other IDs can be renewed too, for handlers that remember event IDs.
+
+**Cost:** the test server must credit payments whose reference it did not create.
+
+## 27. Interrupted runs are not resumed
+
+A run lives in one process. Sending part of a duplicate test again would change its result, so a run
+that was cut off by a restart is marked `INTERRUPTED` and the developer starts a new one.
+
+**Cost:** this assumes one copy of the service. A second copy starting up would close the first one's
+runs.
+
+## 28. The database allows one run at a time
+
+A partial unique index allows one `RUNNING` row per user. Checking in code first would have the same
+look-then-act race that the attack tests look for in other people's handlers.
+
+## 29. Ownership is checked again before every run
+
+Attack tests do more harm than deliveries if they reach a stranger, and a domain can change hands
+after it was verified. The check address must also be on the server that was verified.
+
 ## Known gaps
 
-- **DNS rebinding:** the private network check and the connection look up the host name separately. A
-  hostile DNS server could answer differently each time. Close this before the API is public.
-- **Live data:** the check only catches payloads that state their mode. Provider adapters come in
-  stage 3.
+- **Live data:** the check only catches payloads that state their mode. Attack tests also need the
+  developer to confirm that the target is a test server.
 - **Queue quota:** the Worker accepts any key with the right shape, so someone could use up the daily
   free quota.
-- **Retention:** nothing deletes old events yet, and Neon's free storage is limited.
+- **Retention:** nothing deletes old events or attack runs yet, and Neon's free storage is limited.

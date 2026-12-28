@@ -23,7 +23,7 @@ Use **test-mode** webhooks only.
 | 4 | Make a test payment | The webhook reaches your handler, with retries if it fails | Built |
 | 5 | Look at the event's history | Every attempt and what your server replied | Built |
 | 6 | Fix your code and replay the event | The same webhook again, without another payment | Built |
-| 7 | Run the attack tests | A pass/fail report on your handler | Planned, stage 3 |
+| 7 | Run the attack tests | A pass/fail report on your handler | Built |
 
 The service is not hosted yet, and there is no dashboard until stage 4. For now you run it on your own
 machine and use its API.
@@ -131,30 +131,122 @@ database. If the customer was credited twice, your handler has a bug.
   replays.
 - **Do not rely on order.** Events can arrive late or out of order.
 
-## What the attack tests will do (planned, stage 3)
+## Run the attack tests
 
-Today you check your own database after a replay. The attack tests will do that kind of check for you.
+These send your handler duplicates, forged signatures, late events and events in the wrong order, and
+tell you what it got wrong. **Use a test server with a test database.** The tests create fake payments.
 
-1. You choose which of your URLs to test.
-2. If you want credits checked automatically, you add a small test-only address to your server. It
-   tells the service how many times a payment was credited:
+To see them work first, use the example shop in place of your own server. Stop `handler.mjs`, then run
+`node examples/shop.mjs YOUR_VERIFICATION_CODE`.
 
-   ```
-   GET /webhook-test/credits?reference=test_123
+### 1. Say how your provider signs webhooks
 
-   { "reference": "test_123", "credits": 1 }
-   ```
+This example is for a provider that sends an HMAC SHA-512 of the body, in hex:
 
-   This is the current plan. The final format is not settled.
-3. You start the tests, and the service sends your handler difficult webhooks.
-4. You read the report, fix what failed and run it again.
+```sh
+curl -X PUT localhost:8080/api/endpoints/ENDPOINT_ID/signature \
+  -H "Authorization: Bearer YOUR_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"method":"HMAC","header":"x-provider-signature","algorithm":"SHA512","encoding":"HEX"}'
+```
 
-| Test | What a good handler does |
+Copy the `secret` from the reply and use it on your **test** server in place of your provider's secret.
+It is shown once.
+
+| Setting | Values |
 | --- | --- |
-| The same webhook twice | Credits the customer once |
-| A forged signature | Rejects it |
-| A late event | Still handles it correctly |
-| Events in the wrong order | Ends up with the correct result |
+| `method` | `HMAC`, `TOKEN` (the secret itself is sent) or `NONE` |
+| `header` | The header that carries the signature |
+| `algorithm` | `SHA1`, `SHA256` or `SHA512` |
+| `encoding` | `HEX`, `BASE64` or `HEX_THEN_BASE64` (hex text, encoded again) |
+| `signedText` | What is signed. `{body}` unless you change it, for example to `{timestamp}.{body}` |
+| `headerValue` | How the header is written. `{signature}` unless you change it, for example to `t={timestamp},v1={signature}` |
+| `timestampHeader` | Only if your provider sends the timestamp in its own header |
+| `secret` | Only to use your own test secret. Live keys are refused |
+| `generateSecret` | `true` replaces the saved secret with a new one |
 
-Without the test-only address, the service can only judge your server's replies. The duplicate test
-will then say "Check this yourself".
+`GET /api/signature-presets` lists ready-made settings for some providers. Compare a preset with your
+provider's documentation before you rely on it.
+
+### 2. Let the service count credits (recommended)
+
+Add an address to your test server that says how many times a payment was credited:
+
+```
+GET /webhook-test/credits?reference=wrs_test_ab12
+Webhook-Check-Signature: t=1766700000,v1=<HMAC SHA-256 of "1766700000.wrs_test_ab12", in hex>
+
+200 { "reference": "wrs_test_ab12", "credits": 1 }
+```
+
+- Answer `0` for a reference you do not know.
+- Count the actual credits in your database, such as ledger rows. Do not just look for a paid flag,
+  because that would hide a double credit.
+- Check the signature with the secret from the next command, so nobody else can use the address.
+
+```sh
+curl -X PUT localhost:8080/api/endpoints/ENDPOINT_ID/check \
+  -H "Authorization: Bearer YOUR_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"url":"http://host.docker.internal:3000/webhook-test/credits"}'
+```
+
+The first reply has the `secret`, and normally a `problem`, because your server does not have that secret
+yet. Add it to your server, restart, and send the same command again. A `problem` of `null` means it works.
+For the example shop: `node examples/shop.mjs YOUR_VERIFICATION_CODE SIGNING_SECRET CHECK_SECRET`.
+
+Without this address the service sees only your server's replies, so most tests will say
+"Check this yourself".
+
+### 3. Start a run
+
+Give it a real test webhook from your provider, and say where the important fields are:
+
+```sh
+curl localhost:8080/api/endpoints/ENDPOINT_ID/attack-runs \
+  -H "Authorization: Bearer YOUR_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "testServer": true,
+    "event": {"body": "{\"event\":\"payment.success\",\"data\":{\"reference\":\"order_1\",\"amount\":500000,\"paid_at\":\"2026-01-01T10:00:00Z\"}}"},
+    "referencePath": "/data/reference",
+    "amountPath": "/data/amount",
+    "datePath": "/data/paid_at"
+  }'
+```
+
+| Field | Meaning |
+| --- | --- |
+| `testServer` | Must be `true`. You confirm that this is not your live server |
+| `event` | `{"eventId": "..."}` for a webhook the service caught, or a pasted `body` and optional `headers` |
+| `referencePath` | Where your payment reference is. The webhook must be JSON |
+| `uniquePaths` | Other IDs to renew for each test. Needed if you remember event IDs, for example `["/data/id"]` |
+| `amountPath` | Needed for the changed body test |
+| `datePath` | Needed for the late test |
+| `earlierEvent` | Needed for the wrong order test: the event that should have come first |
+| `creditsAfterBoth` | Credits expected after both events. 1 unless you change it |
+
+Each test uses a new reference that starts with `wrs_test_`. Your test server must credit these even
+though it did not create them. If it only credits orders it knows, allow this prefix on the test server.
+
+### 4. Read the report
+
+```sh
+curl localhost:8080/api/attack-runs/RUN_ID -H "Authorization: Bearer YOUR_KEY"
+```
+
+It takes up to about 80 seconds. Results appear as each test ends.
+
+| Test | Passes when |
+| --- | --- |
+| `NORMAL` | Your server replies `2xx` and credits once. If this fails, the rest are skipped |
+| `DUPLICATE_IN_TURN` | The same webhook twice is credited once |
+| `DUPLICATE_AT_ONCE` | The same webhook 5 times at the same moment is credited once |
+| `FORGED_WRONG_SECRET` | It is not credited |
+| `FORGED_NO_SIGNATURE` | It is not credited |
+| `FORGED_CHANGED_BODY` | A webhook whose amount was changed after signing is not credited |
+| `LATE` | An event dated 24 hours ago gets a `2xx` and is credited once |
+| `WRONG_ORDER` | The later event arrives first, and the credits still end up right |
+
+Each result is `PASSED`, `FAILED`, `CHECK_YOURSELF` or `SKIPPED`, with a reason. To see failures, start
+the example shop with `--buggy` at the end of the command.

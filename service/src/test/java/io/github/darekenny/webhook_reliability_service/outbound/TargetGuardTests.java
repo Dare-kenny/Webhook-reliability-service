@@ -1,4 +1,4 @@
-package io.github.darekenny.webhook_reliability_service.delivery;
+package io.github.darekenny.webhook_reliability_service.outbound;
 
 import java.net.InetAddress;
 

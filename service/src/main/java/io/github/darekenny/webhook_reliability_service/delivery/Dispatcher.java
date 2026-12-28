@@ -6,6 +6,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 
 import io.github.darekenny.webhook_reliability_service.config.WebhookProperties;
+import io.github.darekenny.webhook_reliability_service.outbound.CallResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.SmartLifecycle;
@@ -55,7 +56,10 @@ class Dispatcher implements SmartLifecycle {
 		try {
 			this.loop.join(PAUSE_AFTER_ERROR.plusSeconds(1));
 			long wait = this.settings.requestTimeout().toMillis() + 1000;
-			if (!this.slots.tryAcquire(this.settings.concurrency(), wait, TimeUnit.MILLISECONDS)) {
+			if (this.slots.tryAcquire(this.settings.concurrency(), wait, TimeUnit.MILLISECONDS)) {
+				this.slots.release(this.settings.concurrency()); // Spring may start this again.
+			}
+			else {
 				log.warn("Stopped with deliveries in progress. They will be retried when their lease ends.");
 			}
 		}
@@ -108,13 +112,10 @@ class Dispatcher implements SmartLifecycle {
 
 	private void deliver(DeliveryQueue.Job job) {
 		try {
-			DeliveryResult result = this.client.send(job);
+			CallResult result = this.client.send(job);
 			this.queue.finish(job, result);
 			log.info("Delivery {} attempt {}: {}", job.deliveryId(), job.attemptNumber(),
 					result.error() != null ? result.error() : result.statusCode());
-		}
-		catch (InterruptedException ex) {
-			Thread.currentThread().interrupt();
 		}
 		catch (RuntimeException ex) {
 			// The result is lost but the event is not: the lease runs out and it is tried again.

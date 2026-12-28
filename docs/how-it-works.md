@@ -1,7 +1,7 @@
 # How the service works, step by step
 
-This follows one test webhook from the payment provider to a developer's server. Steps 1 to 8 are
-built (stages 1 and 2). The last section covers what is planned.
+This follows one test webhook from the payment provider to a developer's server. The attack
+tests are described after step 8, and the last section covers what is planned.
 
 For the reasons behind each choice, see [design-decisions.md](design-decisions.md).
 
@@ -160,16 +160,41 @@ out of order. Handlers should use `Webhook-Event-Id` to ignore repeated deliveri
 itself sends a webhook twice, those are two events with different IDs, so handlers should also check
 the provider's own payment reference.
 
+## Attack tests
+
+These send difficult webhooks straight to the developer's test server. They do not go through the
+Worker, the queue or the dispatcher, because a retry would change the result.
+
+### Setup, once per endpoint
+
+1. The endpoint must be verified, as in step 1.
+2. `PUT /api/endpoints/{id}/signature` says how the provider signs webhooks. The service returns a random
+   secret once. The developer uses it on their test server in place of the provider's.
+3. `PUT /api/endpoints/{id}/check` is optional. It says where the service can ask how many times a
+   payment was credited. This also returns a secret once.
+
+### A run
+
+1. `POST /api/endpoints/{id}/attack-runs` gives a sample webhook, and says where its payment reference,
+   amount and date are. The service saves the run and replies straight away.
+2. In the background, it checks that the developer still controls the server. It also asks the check
+   address about a payment that does not exist, which must have 0 credits.
+3. It runs the tests one after another. For each one it puts a new reference in the sample, signs it and
+   sends it.
+4. After each test, it asks for the number of credits about five times over 10 seconds, then saves the
+   result.
+5. `GET /api/attack-runs/{id}` shows progress and then the full report.
+
+A run sends at most 14 webhooks and takes up to about 80 seconds. Each user can have one run at a time
+and 20 in 24 hours.
+
+| Run status | Meaning |
+| --- | --- |
+| `RUNNING` | Tests are being sent |
+| `FINISHED` | Every test was done. Look at each result, because some may have failed |
+| `STOPPED` | It could not go on. `problem` says why |
+| `INTERRUPTED` | The service restarted. Start a new run |
+
 ## What is planned
 
-None of this is built yet.
-
-1. **Stage 3:** the attack tests, which are the main purpose of the project:
-   1. The developer picks an endpoint they have proved they own.
-   2. The service sends its handler duplicates, forged signatures, late events and events in the wrong
-      order.
-   3. It checks each reply. If the developer has added a check endpoint, it also asks how many times
-      the payment was credited.
-   4. It produces a pass/fail report. For example, one credit after a duplicate webhook is a pass, and
-      two is a fail. Without a check endpoint, the duplicate test says "Check this yourself".
-2. **Stage 4:** the dashboard, monitoring, load tests and public launch.
+**Stage 4:** the dashboard, monitoring, load tests and public launch. None of this is built yet.

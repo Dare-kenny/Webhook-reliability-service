@@ -1,19 +1,19 @@
-package io.github.darekenny.webhook_reliability_service.delivery;
+package io.github.darekenny.webhook_reliability_service.outbound;
 
 import java.net.Inet6Address;
 import java.net.InetAddress;
-import java.net.URI;
 import java.net.UnknownHostException;
 
 import io.github.darekenny.webhook_reliability_service.config.WebhookProperties;
+import org.apache.hc.client5.http.DnsResolver;
 import org.springframework.stereotype.Component;
 
 /**
- * Refuses targets on private networks (SSRF protection). It runs on every attempt because a host
- * name can be pointed somewhere else after the endpoint was created.
+ * Looks up host names for SafeHttpClient and refuses private networks (SSRF protection). It runs on
+ * every call because a host name can be pointed somewhere else after the endpoint was created.
  */
 @Component
-class TargetGuard {
+class TargetGuard implements DnsResolver {
 
 	private final boolean allowPrivate;
 
@@ -21,24 +21,35 @@ class TargetGuard {
 		this.allowPrivate = properties.delivery().allowPrivateTargets();
 	}
 
-	static class BlockedTargetException extends Exception {
+	static class BlockedTargetException extends UnknownHostException {
 
 		BlockedTargetException() {
-			super("the target is a private or reserved address");
+			super("The target is a private or reserved address");
 		}
 
 	}
 
-	void check(URI target) throws UnknownHostException, BlockedTargetException {
-		if (this.allowPrivate) {
-			return;
-		}
-		// Every address must be public, because the HTTP client may connect to any of them.
-		for (InetAddress address : InetAddress.getAllByName(target.getHost())) {
-			if (!isPublic(address)) {
-				throw new BlockedTargetException();
+	/** Every address must be public, because the HTTP client may connect to any of them. */
+	@Override
+	public InetAddress[] resolve(String host) throws UnknownHostException {
+		InetAddress[] addresses = lookUp(host);
+		if (!this.allowPrivate) {
+			for (InetAddress address : addresses) {
+				if (!isPublic(address)) {
+					throw new BlockedTargetException();
+				}
 			}
 		}
+		return addresses;
+	}
+
+	InetAddress[] lookUp(String host) throws UnknownHostException {
+		return InetAddress.getAllByName(host);
+	}
+
+	@Override
+	public String resolveCanonicalHostname(String host) {
+		return host;
 	}
 
 	static boolean isPublic(InetAddress address) {

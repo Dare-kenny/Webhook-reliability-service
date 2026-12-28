@@ -1,7 +1,7 @@
-package io.github.darekenny.webhook_reliability_service.delivery;
+package io.github.darekenny.webhook_reliability_service.outbound;
 
 import java.net.URI;
-import java.net.http.HttpRequest;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.stereotype.Component;
@@ -22,9 +22,9 @@ public class OwnershipCheck {
 	}
 
 	/** Empty when the code was found. Otherwise says what went wrong, for the user to read. */
-	public Optional<String> findProblem(URI target, String code) throws InterruptedException {
+	public Optional<String> findProblem(URI target, String code) {
 		URI file = URI.create(target.getScheme() + "://" + target.getRawAuthority() + PATH);
-		DeliveryResult result = this.http.send(HttpRequest.newBuilder(file).GET().build());
+		CallResult result = this.http.send("GET", file, Map.of(), null);
 		if (result.error() != null) {
 			return Optional.of("Could not read " + file + ": " + result.error());
 		}

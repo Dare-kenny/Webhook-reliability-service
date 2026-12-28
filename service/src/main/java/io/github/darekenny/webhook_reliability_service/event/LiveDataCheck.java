@@ -6,12 +6,12 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Best-effort guard for the test-mode-only rule. It catches payloads that say they are live, such as
- * Paystack's {@code data.domain = "live"}. Providers that do not mark the mode in the payload need
- * the adapters planned for stage 3.
+ * Best-effort guard for the test-mode-only rule. It catches payloads that say they are live, with
+ * {@code domain = "live"} or {@code livemode = true}. Providers that do not mark the mode in the
+ * payload cannot be caught this way.
  */
 @Component
-class LiveDataCheck {
+public class LiveDataCheck {
 
 	private final JsonMapper json;
 
@@ -19,7 +19,7 @@ class LiveDataCheck {
 		this.json = json;
 	}
 
-	boolean looksLive(byte[] body) {
+	public boolean looksLive(byte[] body) {
 		try {
 			JsonNode root = this.json.readTree(body);
 			return isLive(root) || isLive(root.path("data"));

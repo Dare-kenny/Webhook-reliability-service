@@ -1,4 +1,4 @@
-# Local copy of the hosted setup. The token below is for local use only.
+# Local copy of the hosted setup. The token and key below are for local use only.
 services:
   db:
     image: postgres:17-alpine
@@ -20,6 +20,7 @@ services:
     environment:
       DATABASE_URL: jdbc:postgresql://db:5432/webhooks
       INGEST_TOKEN: local-ingest-token-change-me
+      SECRETS_KEY: bG9jYWwtb25seS1zZWNyZXRzLWtleS0wMTIzNDU2Nzg=
       # From .env. Without them the service runs, but nobody can sign in.
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-not-set}
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-not-set}

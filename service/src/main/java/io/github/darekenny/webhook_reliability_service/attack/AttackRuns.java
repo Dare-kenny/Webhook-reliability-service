@@ -1,0 +1,163 @@
+package io.github.darekenny.webhook_reliability_service.attack;
+
+import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import io.github.darekenny.webhook_reliability_service.config.WebhookProperties;
+import jakarta.annotation.PostConstruct;
+import org.jooq.Condition;
+import org.jooq.DSLContext;
+import org.jooq.JSONB;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
+
+import static io.github.darekenny.webhook_reliability_service.jooq.Tables.ATTACK_REQUESTS;
+import static io.github.darekenny.webhook_reliability_service.jooq.Tables.ATTACK_RESULTS;
+import static io.github.darekenny.webhook_reliability_service.jooq.Tables.ATTACK_RUNS;
+
+/** Stores runs and their results, and enforces the limits. */
+@Service
+public class AttackRuns {
+
+	public enum Outcome {
+
+		PASSED, FAILED, CHECK_YOURSELF, SKIPPED
+
+	}
+
+	/** Far longer than a run can take. One this old lost its thread without a restart. */
+	private static final Duration ABANDONED = Duration.ofMinutes(30);
+
+	private final DSLContext db;
+
+	private final TransactionTemplate transaction;
+
+	private final int runsPerDay;
+
+	AttackRuns(DSLContext db, TransactionTemplate transaction, WebhookProperties properties) {
+		this.db = db;
+		this.transaction = transaction;
+		this.runsPerDay = properties.attacks().runsPerDay();
+	}
+
+	public record Report(UUID id, UUID endpointId, String status, String problem, OffsetDateTime startedAt,
+			OffsetDateTime finishedAt, List<Result> results) {
+	}
+
+	public record Result(String test, Outcome outcome, String reason, Integer creditsExpected, Integer creditsFound,
+			List<Request> requests) {
+	}
+
+	public record Request(String reference, OffsetDateTime sentAt, int durationMs, Integer statusCode, String error,
+			String responseSnippet) {
+	}
+
+	/**
+	 * A run lives in this process, so any run still open at startup was cut off. It is not resumed:
+	 * sending part of a duplicate test again would change the result.
+	 */
+	@PostConstruct
+	void closeInterrupted() {
+		interrupt(ATTACK_RUNS.STATUS.eq("RUNNING"));
+	}
+
+	UUID open(UUID userId, UUID endpointId, String request) {
+		OffsetDateTime now = OffsetDateTime.now();
+		var mine = ATTACK_RUNS.USER_ID.eq(userId);
+		interrupt(mine.and(ATTACK_RUNS.STATUS.eq("RUNNING")).and(ATTACK_RUNS.STARTED_AT.lt(now.minus(ABANDONED))));
+		if (this.db.fetchCount(ATTACK_RUNS, mine.and(ATTACK_RUNS.STARTED_AT.gt(now.minusDays(1)))) >= this.runsPerDay) {
+			throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+					"The limit is " + this.runsPerDay + " runs in 24 hours");
+		}
+		UUID id = UUID.randomUUID();
+		int inserted = this.db.insertInto(ATTACK_RUNS)
+			.set(ATTACK_RUNS.ID, id)
+			.set(ATTACK_RUNS.USER_ID, userId)
+			.set(ATTACK_RUNS.ENDPOINT_ID, endpointId)
+			.set(ATTACK_RUNS.REQUEST, JSONB.valueOf(request))
+			.onConflictDoNothing() // The unique index allows one RUNNING row per user.
+			.execute();
+		if (inserted == 0) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "You already have a run in progress");
+		}
+		return id;
+	}
+
+	void save(UUID runId, int order, Result result) {
+		this.transaction.executeWithoutResult(status -> {
+			this.db.insertInto(ATTACK_RESULTS)
+				.set(ATTACK_RESULTS.RUN_ID, runId)
+				.set(ATTACK_RESULTS.TEST_ORDER, order)
+				.set(ATTACK_RESULTS.TEST_NAME, result.test())
+				.set(ATTACK_RESULTS.OUTCOME, result.outcome().name())
+				.set(ATTACK_RESULTS.REASON, result.reason())
+				.set(ATTACK_RESULTS.CREDITS_EXPECTED, result.creditsExpected())
+				.set(ATTACK_RESULTS.CREDITS_FOUND, result.creditsFound())
+				.execute();
+			for (int i = 0; i < result.requests().size(); i++) {
+				Request request = result.requests().get(i);
+				this.db.insertInto(ATTACK_REQUESTS)
+					.set(ATTACK_REQUESTS.RUN_ID, runId)
+					.set(ATTACK_REQUESTS.TEST_ORDER, order)
+					.set(ATTACK_REQUESTS.REQUEST_NUMBER, i + 1)
+					.set(ATTACK_REQUESTS.REFERENCE, request.reference())
+					.set(ATTACK_REQUESTS.SENT_AT, request.sentAt())
+					.set(ATTACK_REQUESTS.DURATION_MS, request.durationMs())
+					.set(ATTACK_REQUESTS.STATUS_CODE, request.statusCode())
+					.set(ATTACK_REQUESTS.ERROR, request.error())
+					.set(ATTACK_REQUESTS.RESPONSE_SNIPPET, request.responseSnippet())
+					.execute();
+			}
+		});
+	}
+
+	/** {@code problem} is null when every test was done. */
+	void close(UUID runId, String problem) {
+		this.db.update(ATTACK_RUNS)
+			.set(ATTACK_RUNS.STATUS, problem == null ? "FINISHED" : "STOPPED")
+			.set(ATTACK_RUNS.PROBLEM, problem)
+			.set(ATTACK_RUNS.FINISHED_AT, OffsetDateTime.now())
+			.where(ATTACK_RUNS.ID.eq(runId))
+			.and(ATTACK_RUNS.STATUS.eq("RUNNING"))
+			.execute();
+	}
+
+	public Optional<Report> find(UUID userId, UUID runId) {
+		return this.db.selectFrom(ATTACK_RUNS)
+			.where(ATTACK_RUNS.ID.eq(runId))
+			.and(ATTACK_RUNS.USER_ID.eq(userId))
+			.fetchOptional(run -> new Report(run.getId(), run.getEndpointId(), run.getStatus(), run.getProblem(),
+					run.getStartedAt(), run.getFinishedAt(), results(runId)));
+	}
+
+	private List<Result> results(UUID runId) {
+		Map<Integer, List<Request>> requests = this.db.selectFrom(ATTACK_REQUESTS)
+			.where(ATTACK_REQUESTS.RUN_ID.eq(runId))
+			.orderBy(ATTACK_REQUESTS.REQUEST_NUMBER)
+			.fetchGroups(ATTACK_REQUESTS.TEST_ORDER, r -> new Request(r.get(ATTACK_REQUESTS.REFERENCE),
+					r.get(ATTACK_REQUESTS.SENT_AT), r.get(ATTACK_REQUESTS.DURATION_MS),
+					r.get(ATTACK_REQUESTS.STATUS_CODE), r.get(ATTACK_REQUESTS.ERROR),
+					r.get(ATTACK_REQUESTS.RESPONSE_SNIPPET)));
+		return this.db.selectFrom(ATTACK_RESULTS)
+			.where(ATTACK_RESULTS.RUN_ID.eq(runId))
+			.orderBy(ATTACK_RESULTS.TEST_ORDER)
+			.fetch(r -> new Result(r.getTestName(), Outcome.valueOf(r.getOutcome()), r.getReason(),
+					r.getCreditsExpected(), r.getCreditsFound(), requests.getOrDefault(r.getTestOrder(), List.of())));
+	}
+
+	private void interrupt(Condition which) {
+		this.db.update(ATTACK_RUNS)
+			.set(ATTACK_RUNS.STATUS, "INTERRUPTED")
+			.set(ATTACK_RUNS.PROBLEM, "The service restarted during this run. Start a new one")
+			.set(ATTACK_RUNS.FINISHED_AT, OffsetDateTime.now())
+			.where(which)
+			.execute();
+	}
+
+}

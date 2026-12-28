@@ -8,6 +8,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 
 import io.github.darekenny.webhook_reliability_service.TestcontainersConfiguration;
+import io.github.darekenny.webhook_reliability_service.outbound.CallResult;
 import org.jooq.DSLContext;
 import org.jooq.JSONB;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,7 +44,7 @@ class DeliveryQueueTests {
 
 	@BeforeEach
 	void emptyDatabase() {
-		this.db.truncate(DELIVERY_ATTEMPTS, DELIVERIES, EVENTS, ENDPOINTS, API_KEYS, USERS).execute();
+		this.db.truncate(DELIVERY_ATTEMPTS, DELIVERIES, EVENTS, ENDPOINTS, API_KEYS, USERS).cascade().execute();
 		this.endpointId = newEndpoint(1);
 	}
 
@@ -70,10 +71,10 @@ class DeliveryQueueTests {
 		endLease(id);
 		DeliveryQueue.Job current = this.queue.claim(1).getFirst();
 
-		this.queue.finish(slow, DeliveryResult.failed("late"));
+		this.queue.finish(slow, CallResult.failed("late"));
 		assertThat(status(id)).isEqualTo("DELIVERING");
 
-		this.queue.finish(current, DeliveryResult.reply(200, "ok"));
+		this.queue.finish(current, CallResult.reply(200, "ok"));
 		assertThat(status(id)).isEqualTo("SUCCEEDED");
 	}
 
@@ -100,7 +101,7 @@ class DeliveryQueueTests {
 			while (this.db.fetchExists(DELIVERIES, DELIVERIES.STATUS.eq("PENDING"))) {
 				for (DeliveryQueue.Job job : this.queue.claim(7)) {
 					mine.add(job.deliveryId());
-					this.queue.finish(job, DeliveryResult.reply(200, "ok")); // Frees the user's share again.
+					this.queue.finish(job, CallResult.reply(200, "ok")); // Frees the user's share again.
 				}
 			}
 			return mine;
@@ -127,7 +128,7 @@ class DeliveryQueueTests {
 		assertThat(this.queue.claim(20)).as("the busy user's share is in use").isEmpty();
 
 		var done = first.stream().filter(job -> !job.deliveryId().equals(other)).findFirst().orElseThrow();
-		this.queue.finish(done, DeliveryResult.reply(200, "ok"));
+		this.queue.finish(done, CallResult.reply(200, "ok"));
 		assertThat(this.queue.claim(20)).hasSize(1);
 	}
 

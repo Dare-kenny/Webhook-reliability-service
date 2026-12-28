@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.UUID;
 
 import io.github.darekenny.webhook_reliability_service.account.ApiKeys;
-import io.github.darekenny.webhook_reliability_service.delivery.OwnershipCheck;
+import io.github.darekenny.webhook_reliability_service.outbound.OwnershipCheck;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;

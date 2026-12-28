@@ -5,6 +5,7 @@ import java.time.Duration;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -14,7 +15,12 @@ import org.springframework.validation.annotation.Validated;
 @ConfigurationProperties("webhooks")
 public record WebhookProperties(
 		@NotNull @Size(min = 16) String ingestToken,
+		@NotBlank String secretsKey,
+		@NotNull @Valid Attacks attacks,
 		@NotNull @Valid Delivery delivery) {
+
+	public record Attacks(@NotNull Duration creditWait, @Min(1) int runsPerDay) {
+	}
 
 	public record Delivery(
 			@Min(1) int concurrency,

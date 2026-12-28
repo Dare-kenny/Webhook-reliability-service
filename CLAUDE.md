@@ -34,8 +34,10 @@ Update this section as work moves forward.
   Committed to Foundation. Not deployed yet.
 - Built: stage 2 (accounts, tenant isolation, URL ownership, per-user limits), on
   creating-User-Accounts. Committed, not deployed. Uses GitHub sign-in with API keys, as approved.
-- Next: owner review of stage 2, then stage 3 (attack tests, check endpoint, report).
-- The service must work with any payment provider. Stage 3 uses signature settings chosen by the
+- Built: stage 3 (attack tests for any provider, check endpoint, report), on attack-tests.
+  Committed, not deployed. Needs SECRETS_KEY in the environment.
+- Next: owner review of stage 3, then stage 4 (dashboard, monitoring, load tests, launch).
+- The service must work with any payment provider. Attack tests use signature settings chosen by the
   developer. Provider names appear only as presets, never in samples or core code.
 - Design: docs/design-decisions.md. The stage 1 schema was rebuilt from the plan because the approved
   one was not saved in the repo, so the owner should check V1__stage_1.sql before the first deploy.

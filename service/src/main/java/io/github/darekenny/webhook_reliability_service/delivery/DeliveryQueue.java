@@ -9,6 +9,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 
 import io.github.darekenny.webhook_reliability_service.config.WebhookProperties;
+import io.github.darekenny.webhook_reliability_service.outbound.CallResult;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.jooq.Field;
@@ -179,7 +180,7 @@ public class DeliveryQueue {
 	 * attempt_count has moved on, so its update matches nothing and cannot undo the new owner's work.
 	 */
 	@Transactional
-	public void finish(Job job, DeliveryResult result) {
+	public void finish(Job job, CallResult result) {
 		this.db.update(DELIVERY_ATTEMPTS)
 			.set(DELIVERY_ATTEMPTS.FINISHED_AT, NOW)
 			.set(DELIVERY_ATTEMPTS.STATUS_CODE, result.statusCode())

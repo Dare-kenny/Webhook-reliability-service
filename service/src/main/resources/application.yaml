@@ -45,6 +45,13 @@ management:
 webhooks:
   # Shared with the Cloudflare Worker. No default: the service refuses to start without it.
   ingest-token: ${INGEST_TOKEN}
+  # Encrypts the signing secrets in the database. 32 random bytes in base64: openssl rand -base64 32
+  # Losing it makes the saved secrets unreadable. No default, like the token above.
+  secrets-key: ${SECRETS_KEY}
+  attacks:
+    # Many handlers reply first and credit later, so each test watches this long.
+    credit-wait: 10s
+    runs-per-day: 20
   delivery:
     concurrency: 20
     # So that one user's slow server cannot take every slot.
