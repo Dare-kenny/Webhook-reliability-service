@@ -112,27 +112,28 @@ try {
   await look("no-servers");
 
   await follow("Add a server");
-  await page.getByLabel("Name").fill("Practice shop");
-  await page.getByLabel("Address that receives webhooks").fill("http://localhost:3000/webhook");
+  await page.getByLabel("Your server's address").fill("http://localhost:3000/webhook");
   await sees("host.docker.internal");
   await look("add-server");
-  await page.getByLabel("Address that receives webhooks").fill("http://host.docker.internal:3000/webhook");
-  await click("Save and continue");
+  await page.getByLabel("Your server's address").fill("http://host.docker.internal:3000/webhook");
+  await click("Run the tests");
+  await sees("Before you run the tests, prove the server is yours");
+  assert.equal(await page.getByRole("link", { name: "Logs" }).count(), 0, "logs are open before the proof");
 
   await click("Check my server");
   await page.getByRole("alert").waitFor(); // The shop is not running yet.
   await look("prove-problem");
-  const code = await page.locator(".copyable code").nth(1).textContent();
+  const code = await page.locator(".copyable code").first().textContent();
   shop = spawn(process.execPath, ["examples/shop.mjs", code], { cwd: ROOT, stdio: "ignore" });
   await until("the shop", async () => (await fetch(SHOP)).status === 404);
   await click("Check my server");
-  await sees("Copy this address into your payment provider"); // The step's title is there from the start.
-  await look("webhook-address");
+  await sees("Copy this webhook address");
+  await look("proved");
   const address = await page.locator(".copyable code").textContent();
   assert.match(address, /^http:\/\/localhost:8787\/in\/[\w-]{32}$/);
-  await follow("Go to its webhooks");
-  await sees("None have arrived yet");
-  await sees("Webhooks are deleted after 30 days.");
+  await follow("Logs");
+  await sees("No webhooks yet");
+  await sees("We delete them after 30 days.");
   await look("no-webhooks");
 
   // The shop has no signing secret yet, so it answers 401 and the delivery is tried again.
@@ -150,7 +151,7 @@ try {
   await sees("Try 2"); // Shown without reloading, once the retry is due.
   await look("webhook");
 
-  await follow("All webhooks for Practice shop");
+  await follow("All logs for host.docker.internal");
   await follow("Test setup");
   await page.getByLabel("Header that carries it").fill("x-provider-signature");
   await click("Save signature settings");
@@ -169,7 +170,7 @@ try {
   assert.ok(!(await page.content()).includes(signingSecret), "a secret was shown twice");
   await look("test-setup");
 
-  await follow("Tests");
+  await follow("Tests and bugs");
   await page.getByLabel("Payment reference").selectOption("/data/reference");
   await page.getByLabel("Amount", { exact: true }).selectOption("/data/amount");
   await page.getByLabel("Date", { exact: true }).selectOption("/data/paid_at");
@@ -188,7 +189,7 @@ try {
   await click("Run the tests again");
   await sees("Your server passed 8 tests", 60_000);
   await look("report-good");
-  await follow("Tests for Practice shop");
+  await follow("Tests for host.docker.internal");
   await sees("4 failed");
   await look("past-runs");
 
@@ -201,8 +202,9 @@ try {
   await page.getByLabel("Name for a new key").fill("laptop");
   await click("Create key");
   await sees("Copy your new key now.");
+  assert.equal(await page.getByText("Verification code").count(), 0);
   await look("account");
-  await click("Revoke laptop");
+  await click("Delete laptop");
   await page.locator(".keys li").waitFor({ state: "detached" });
 
   await follow("Servers");
@@ -210,7 +212,7 @@ try {
   await follow("Details");
   await click("Delete this server");
   await click("Delete Corner shop for good");
-  await sees("A server is your own app");
+  await sees("Want to know if the code");
   await click("Sign out");
   await page.getByRole("link", { name: "Sign in with GitHub" }).waitFor();
   assert.deepEqual(complaints, []);

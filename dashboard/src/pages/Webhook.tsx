@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, Navigate, useParams } from "react-router";
 import useSWR, { mutate } from "swr";
 
 import { type Attempt, type Content, type Delivery, send, useServers, type Webhook } from "../api";
@@ -44,7 +44,7 @@ function DeliveryHistory({ delivery }: { delivery: Delivery }) {
         {delivery.status === "SUCCEEDED" ? `Delivered after ${tries}.` : null}
         {delivery.status === "DEAD" ? (
           <>
-            <Mark failed>Failed</Mark> after {tries}. It will not be tried again by itself.
+            <Mark failed>Failed</Mark> after {tries}. We have stopped trying. Click Send again to try once more.
           </>
         ) : null}
         {delivery.status === "DELIVERING" ? "Sending now." : null}
@@ -112,12 +112,13 @@ export function WebhookPage() {
   const { data: servers } = useServers();
   const again = useAction();
   const server = servers?.find((one) => one.id === webhook?.endpointId);
+  if (server && !server.verifiedAt) return <Navigate to={`/servers/${server.id}`} replace />;
   return (
     <>
       <title>Webhook</title>
       {server ? (
         <p className="back">
-          <Link to={`/servers/${server.id}`}>All webhooks for {server.name}</Link>
+          <Link to={`/servers/${server.id}`}>All logs for {server.name}</Link>
         </p>
       ) : null}
       {webhook ? (
@@ -144,13 +145,7 @@ export function WebhookPage() {
           <Problem error={again.error ?? error} />
           {webhook.deliveries.length === 0 ? (
             <p>
-              It arrived before you proved the server is yours, so it was kept and not sent.
-              {server && !server.verifiedAt ? (
-                <>
-                  {" "}
-                  <Link to={`/servers/${server.id}/connect`}>Prove it is yours</Link>, then send it again.
-                </>
-              ) : null}
+              We saved this webhook but did not send it, because you had not proved that the server is yours. Click Send again to send it now.
             </p>
           ) : (
             webhook.deliveries.toReversed().map((delivery) => <DeliveryHistory key={delivery.id} delivery={delivery} />)

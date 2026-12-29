@@ -2,11 +2,11 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import useSWR, { mutate } from "swr";
 
-import { type Content, type RunRequest, type RunSummary, type Sample, type Server, send, type TestSetup, type WebhookSummary } from "../api";
+import { type Content, type Me, receivingAddress, type RunRequest, type RunSummary, type Sample, type Server, send, type TestSetup, type WebhookSummary } from "../api";
 import { fields, indent, type JsonField } from "../json";
-import { Field, Loading, Mark, Problem, useAction, When } from "../parts";
+import { Copyable, Field, Loading, Mark, Problem, useAction, When } from "../parts";
 
-export function Tests({ server }: { server: Server }) {
+export function Tests({ me, server }: { me: Me; server: Server }) {
   const runsPath = `/api/endpoints/${server.id}/attack-runs`;
   const { data: runs, error } = useSWR<RunSummary[]>(runsPath, {
     refreshInterval: (latest) => (latest?.some((run) => run.status === "RUNNING") ? 2000 : 0),
@@ -14,32 +14,38 @@ export function Tests({ server }: { server: Server }) {
   const { data: setup } = useSWR<TestSetup>(`/api/endpoints/${server.id}/test-setup`, { revalidateOnFocus: false });
   const { data: arrived } = useSWR<WebhookSummary[]>(`/api/events?endpointId=${server.id}`, { revalidateOnFocus: false });
   if (!runs || !setup || !arrived) return <Loading error={error} />;
-  const ready = server.verifiedAt && setup.signature;
   return (
     <>
       <title>{`Tests for ${server.name}`}</title>
       <h2>Run the tests</h2>
       <p>
-        We copy one of your webhooks, give it a new payment reference, and send it to your server in 8 ways: normal, repeated,
-        faked, late and in the wrong order. It takes up to 80 seconds.
+        This checks if the code that receives your webhooks has a bug. We make copies of one of your webhooks and send them to
+        your server in 8 tests: some are normal, some are repeated, fake, late or in the wrong order. It takes up to 80
+        seconds.
       </p>
-      {ready ? (
+      {arrived.length === 0 ? (
+        <>
+          <p>
+            <strong>We need one of your webhooks to copy.</strong> Copy this webhook address, paste it into your payment
+            provider's test dashboard, then make a test payment.
+          </p>
+          <Copyable value={receivingAddress(me, server)} label="webhook address" />
+        </>
+      ) : null}
+      {setup.signature ? (
         <RunForm server={server} arrived={arrived} last={setup.lastRequest} checked={server.checkSaved} />
       ) : (
-        <p className="note">
-          {server.verifiedAt ? (
-            <>
-              First, <Link to={`/servers/${server.id}/setup`}>say how your provider signs webhooks</Link>.
-            </>
-          ) : (
-            "The tests can start once the server is proved to be yours."
-          )}
-        </p>
+        <>
+          <p>Before the first run, tell us how your provider signs webhooks.</p>
+          <Link className="button" to={`/servers/${server.id}/setup`}>
+            Set up the tests
+          </Link>
+        </>
       )}
       {runs.length > 0 ? (
         <>
           <h2>Past runs</h2>
-          <p className="hint">Reports are deleted after 30 days.</p>
+          <p className="hint">We delete reports after 30 days.</p>
           <table>
             <thead>
               <tr>
@@ -217,13 +223,13 @@ function RunForm(props: { server: Server; arrived: WebhookSummary[]; last: RunRe
     >
       {props.checked ? null : (
         <p className="note">
-          You have not said <Link to={`/servers/${server.id}/setup`}>how to count credits</Link>, so you will have to look up
-          most results on your server yourself.
+          We cannot see how many times your server added the money, so you will have to check most results yourself. To let us
+          check, <Link to={`/servers/${server.id}/setup`}>add a check address</Link>.
         </p>
       )}
       <SamplePicker
         label="Webhook to copy"
-        hint="Choose one that makes your server credit a customer, such as a successful payment."
+        hint="Choose one that makes your server add money for a customer, such as a successful payment."
         arrived={arrived}
         sample={event}
       />
@@ -231,7 +237,7 @@ function RunForm(props: { server: Server; arrived: WebhookSummary[]; last: RunRe
         <>
           <PathPicker
             label="Payment reference"
-            hint="The ID your server uses to tell one payment from another."
+            hint="The ID that is different for each payment."
             options={texts}
             value={reference}
             onChange={setReference}
@@ -239,7 +245,7 @@ function RunForm(props: { server: Server; arrived: WebhookSummary[]; last: RunRe
           <div className="pair">
             <PathPicker
               label="Amount"
-              hint="We raise it by 1 after signing."
+              hint="We change it, to see if your server notices."
               none="None, skip that test"
               options={all}
               value={amount}
@@ -247,7 +253,7 @@ function RunForm(props: { server: Server; arrived: WebhookSummary[]; last: RunRe
             />
             <PathPicker
               label="Date"
-              hint="We set it to yesterday for the late test."
+              hint="We set it to yesterday, to test a late webhook."
               none="None, skip that test"
               options={all}
               value={date}
@@ -257,8 +263,8 @@ function RunForm(props: { server: Server; arrived: WebhookSummary[]; last: RunRe
           <details>
             <summary>Other IDs in the webhook{unique.length ? `, ${unique.length} chosen` : ""}</summary>
             <fieldset>
-              <legend>Which of these also identify the webhook?</legend>
-              <p className="hint">If your server remembers them, tick them. Each test then gets new ones.</p>
+              <legend>Which of these are also different for each webhook?</legend>
+              <p className="hint">Tick the ones your server checks. We will change them for each test.</p>
               {all
                 .filter((field) => field.path !== reference)
                 .map((field) => (
@@ -285,13 +291,13 @@ function RunForm(props: { server: Server; arrived: WebhookSummary[]; last: RunRe
       ) : null}
       <SamplePicker
         label="Webhook that should come first"
-        hint="For the wrong order test, such as a pending payment. We send it after the successful one."
+        hint="Such as a pending payment. We send it last, to see if the wrong order confuses your server."
         optional
         arrived={arrived}
         sample={earlier}
       />
       {earlier.choice !== NONE ? (
-        <Field label="Credits expected after both" hint="Usually 1.">
+        <Field label="Times the money should be added" hint="Usually 1.">
           {(ids) => (
             <input
               {...ids}

@@ -1,7 +1,8 @@
-import { Link, NavLink, Route, Routes, useParams } from "react-router";
+import { NavLink, Route, Routes, useParams } from "react-router";
 
 import { type Me, useServers } from "../api";
 import { Loading, Problem } from "../parts";
+import { ProveServer } from "./AddServer";
 import { Details } from "./Details";
 import { Tests } from "./Tests";
 import { TestSetupPage } from "./TestSetup";
@@ -14,27 +15,23 @@ export function ServerPages({ me }: { me: Me }) {
   if (!servers) return <Loading error={error} />;
   const server = servers.find((one) => one.id === id);
   if (!server) return <Problem error="This server does not exist, or it belongs to another account." />;
+  if (!server.verifiedAt) return <ProveServer me={me} server={server} />;
   const base = `/servers/${server.id}`;
   return (
     <>
       <h1>{server.name}</h1>
       <nav className="sections" aria-label={server.name}>
         <NavLink to={base} end>
-          Webhooks
+          Logs
         </NavLink>
-        <NavLink to={`${base}/tests`}>Tests</NavLink>
+        <NavLink to={`${base}/tests`}>Tests and bugs</NavLink>
         <NavLink to={`${base}/setup`}>Test setup</NavLink>
         <NavLink to={`${base}/details`}>Details</NavLink>
       </nav>
-      {server.verifiedAt ? null : (
-        <p className="note">
-          Nothing is sent to this server yet. <Link to={`${base}/connect`}>Prove it is yours</Link> first.
-        </p>
-      )}
       {/* The key resets forms when the address changes from one server to another. */}
       <Routes key={server.id}>
         <Route index element={<Webhooks me={me} server={server} />} />
-        <Route path="tests" element={<Tests server={server} />} />
+        <Route path="tests" element={<Tests me={me} server={server} />} />
         <Route path="setup" element={<TestSetupPage server={server} />} />
         <Route path="details" element={<Details me={me} server={server} />} />
         <Route path="*" element={<Problem error="There is no page at this address." />} />

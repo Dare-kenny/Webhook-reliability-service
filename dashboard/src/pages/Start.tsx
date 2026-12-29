@@ -20,23 +20,22 @@ export function Start() {
       <div className="start-say">
         <h1>What does your code do when the same payment webhook arrives five times?</h1>
         <p>
-          Payment providers send webhooks to tell your server that someone paid. Sometimes they arrive twice, late, or in
-          the wrong order, and sometimes a stranger fakes one. This free service sends all of those to your test server,
-          then tells you which ones it got wrong.
+          A webhook is a message that tells your server someone paid. It can arrive twice, late or in the wrong order, and it
+          can be fake. This free service sends all of these to your test server, then shows you the bugs in your code.
         </p>
         {params.has("error") ? <Problem error="GitHub sign-in did not finish. Try again." /> : null}
         <a className="button" href="/oauth2/authorization/github">
           Sign in with GitHub
         </a>
         <p className="hint">
-          We keep your GitHub ID and username. Webhooks and reports are deleted after 30 days. Use test-mode webhooks only.{" "}
+          We keep your GitHub ID and username. We delete webhooks and reports after 30 days. Only use test webhooks.{" "}
           <Link to="/privacy">Privacy</Link>
         </p>
       </div>
       <figure>
         <Timeline moments={EXAMPLE} />
         <figcaption>
-          An example. Every copy was answered with 200, so everything looked fine. The customer was credited 5 times.
+          Example: the same webhook was sent 5 times. The server said OK each time, but it gave the customer the money 5 times.
         </figcaption>
       </figure>
     </main>

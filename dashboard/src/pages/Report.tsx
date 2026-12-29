@@ -80,7 +80,7 @@ function Summary({ report }: { report: Report }) {
       {!report.problem && failed.length === 0 ? (
         <p className="lead">
           {unsure > 0
-            ? `Nothing failed, but ${count(unsure, "result")} could not be decided. Look those up on your server.`
+            ? `Nothing failed, but you need to check ${count(unsure, "result")} yourself. The report says what to look for.`
             : `Your server passed ${count(of("PASSED").length, "test")}.`}
         </p>
       ) : null}
@@ -111,6 +111,7 @@ export function ReportPage() {
         Test report, <When at={report.startedAt} />
       </h1>
       <Summary report={report} />
+      <p className="hint">Credited means that your server added the money for the customer.</p>
       <ol className="results">
         {report.results.map((result) => (
           <Result key={result.test} result={result} />

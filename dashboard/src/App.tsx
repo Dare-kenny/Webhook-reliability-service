@@ -4,7 +4,7 @@ import { mutate } from "swr";
 
 import { type Me, send, useMe } from "./api";
 import { Account } from "./pages/Account";
-import { AddServer, ConnectServer } from "./pages/AddServer";
+import { AddServer } from "./pages/AddServer";
 import { Privacy } from "./pages/Privacy";
 import { ReportPage } from "./pages/Report";
 import { ServerPages } from "./pages/Server";
@@ -76,7 +76,6 @@ function SignedIn({ me }: { me: Me }) {
         <Routes>
           <Route path="/" element={<Servers />} />
           <Route path="/servers/new" element={<AddServer />} />
-          <Route path="/servers/:id/connect" element={<ConnectServer me={me} />} />
           <Route path="/servers/:id/*" element={<ServerPages me={me} />} />
           <Route path="/webhooks/:id" element={<WebhookPage />} />
           <Route path="/reports/:id" element={<ReportPage />} />

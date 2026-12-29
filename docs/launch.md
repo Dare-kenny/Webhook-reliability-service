@@ -128,7 +128,7 @@ Leave your local app as it is, and make a second one:
 ## 8. Try it before telling anyone
 
 1. Open your Render address. After a quiet time, it takes about 1 to 2 minutes to wake up.
-2. Sign in, and add a server. It needs an address on the internet, so `localhost` will not work. Cloudflare's
+2. Sign in, add a server and click **Run the tests**. The server needs an address on the internet, so `localhost` will not work. Cloudflare's
    free `cloudflared` tool can give your computer one for a while: `cloudflared tunnel --url http://localhost:3000`
 3. Start the practice shop with your code, as the page tells you, and click **Check my server**.
 4. Send a webhook to the address the page gives you, and see it arrive.

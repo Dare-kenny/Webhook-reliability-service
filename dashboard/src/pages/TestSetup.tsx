@@ -34,7 +34,7 @@ export function TestSetupPage({ server }: { server: Server }) {
       <title>{`Test setup for ${server.name}`}</title>
       <SignatureForm server={server} saved={setup.signature} presets={presets} onSaved={saved} />
       <CheckForm server={server} saved={setup.checkUrl} onSaved={saved} />
-      {setup.signature && server.verifiedAt ? (
+      {setup.signature ? (
         <p className="onward">
           <Link to={`/servers/${server.id}/tests`}>
             Go to the tests
@@ -70,8 +70,8 @@ function SignatureForm(props: {
     <section>
       <h2>How your provider signs webhooks</h2>
       <p>
-        A signature is a code that proves a webhook came from your provider. We need to know how yours makes one, so that our
-        tests can send correct webhooks and also fake ones. Their documentation says this.
+        A signature is a code that proves a webhook really came from your provider. Tell us how your provider makes it, so
+        that we can send real-looking webhooks and fake ones. You can find this in your provider's documentation.
       </p>
       <form
         onSubmit={(event) => {
@@ -180,7 +180,7 @@ function SignatureForm(props: {
         {signs ? (
           <fieldset>
             <legend>Test secret</legend>
-            <p className="hint">Your test server uses this to check signatures. Never use the secret of a live account.</p>
+            <p className="hint">Your test server uses this to tell real webhooks from fake ones. Never use a secret from a live account.</p>
             {(hasSecret ? (["keep", "make", "own"] as const) : (["make", "own"] as const)).map((choice) => (
               <label key={choice} className="choice">
                 <input type="radio" name="secret" checked={secretChoice === choice} onChange={() => setSecretChoice(choice)} />
@@ -215,7 +215,7 @@ function SignatureForm(props: {
       </form>
       {result?.secret ? (
         <NewSecret title="Saved. Copy this secret now." value={result.secret}>
-          <p>On your test server, use it in place of your provider's secret, then restart the server.</p>
+          <p>Copy it, and put it on your test server where your provider's secret is now. Then restart the server.</p>
         </NewSecret>
       ) : null}
     </section>
@@ -235,18 +235,18 @@ function CheckForm(props: { server: Server; saved: string | null; onSaved: () =>
   const { busy, error, run } = useAction();
   return (
     <section>
-      <h2>How we count credits</h2>
+      <h2>Let us check the money</h2>
       <p>
-        Your server can answer 200 and still credit a customer twice. To catch that, add a small address to your test server
-        that says how many times a payment was credited. Without it, the tests still run, but you have to look up most
-        results yourself.
+        Your server can say OK and still add the money twice. To catch that bug, we need to ask your server how many times it
+        added the money for a payment. Add a small page to your test server that answers this. You can skip it, but then you
+        have to check most results yourself.
       </p>
       <details>
-        <summary>What the address must do</summary>
+        <summary>What the page must do</summary>
         <p>We send this request after each test:</p>
         <pre tabIndex={0} aria-label="Request">{`GET ${pathOf(url)}?reference=wrs_test_123
 Webhook-Check-Signature: t=1767225600,v1=<code>`}</pre>
-        <p>Your server answers with the number of times that payment was credited, or 0 if it does not know it:</p>
+        <p>Your server answers with how many times it added the money for that payment, or 0 if it does not know the payment:</p>
         <pre tabIndex={0} aria-label="Answer">{`{ "reference": "wrs_test_123", "credits": 1 }`}</pre>
         <p>
           The code is an HMAC-SHA256, in hex, of the time, a dot and the reference (<code>1767225600.wrs_test_123</code>),
@@ -264,7 +264,7 @@ Webhook-Check-Signature: t=1767225600,v1=<code>`}</pre>
           });
         }}
       >
-        <Field label="Address to ask" hint="It must be on the same server as your webhook address.">
+        <Field label="Address of that page" hint="It must be on the same server as your webhook address.">
           {(ids) => (
             <input {...ids} type="url" required maxLength={2000} spellCheck={false} value={url} onChange={(event) => setUrl(event.target.value)} />
           )}
@@ -276,8 +276,7 @@ Webhook-Check-Signature: t=1767225600,v1=<code>`}</pre>
           </label>
         ) : null}
         <Problem error={error} />
-        <button disabled={busy || !server.verifiedAt}>{busy ? "Checking" : saved ? "Save and check" : "Save and get a secret"}</button>
-        {server.verifiedAt ? null : <p className="hint">Prove the server is yours first.</p>}
+        <button disabled={busy}>{busy ? "Checking" : saved ? "Save and check" : "Save and get a secret"}</button>
       </form>
       {result?.secret ? (
         <NewSecret title="Saved. Copy this secret now." value={result.secret}>

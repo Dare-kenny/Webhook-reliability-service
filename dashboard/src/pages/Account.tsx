@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import useSWR, { mutate } from "swr";
 
 import { type ApiKey, type Me, send } from "../api";
-import { Copyable, Field, Loading, NewSecret, Problem, useAction } from "../parts";
+import { Field, Loading, NewSecret, Problem, useAction } from "../parts";
 
 export function Account({ me }: { me: Me }) {
   const { data: keys, error } = useSWR<ApiKey[]>("/api/keys");
@@ -17,17 +17,10 @@ export function Account({ me }: { me: Me }) {
         Signed in as <strong>{me.login}</strong> through GitHub. <Link to="/privacy">What we keep about you</Link>
       </p>
 
-      <h2>Verification code</h2>
+      <h2>Keys for your own scripts</h2>
       <p>
-        Your servers show this code at <code>{me.verificationPath}</code> to prove they are yours. It is the same for all of
-        them.
-      </p>
-      <Copyable value={me.verificationCode} label="verification code" />
-
-      <h2>API keys</h2>
-      <p>
-        Only needed for scripts. Everything on this site works without one. Send a key with each request as{" "}
-        <code>Authorization: Bearer</code>, then a space and the key.
+        Want a script to run the tests for you? Create a key for it. You do not need one to use this website. The script sends
+        the key in the <code>Authorization</code> header: the word <code>Bearer</code>, a space, then the key.
       </p>
       <form
         className="one-line"
@@ -59,7 +52,7 @@ export function Account({ me }: { me: Me }) {
                 type="button"
                 className="quiet"
                 disabled={change.busy}
-                aria-label={`Revoke ${key.name}`}
+                aria-label={`Delete ${key.name}`}
                 onClick={() =>
                   change.run(async () => {
                     await send("DELETE", `/api/keys/${key.id}`);
@@ -68,7 +61,7 @@ export function Account({ me }: { me: Me }) {
                   })
                 }
               >
-                Revoke
+                Delete
               </button>
             </li>
           ))}

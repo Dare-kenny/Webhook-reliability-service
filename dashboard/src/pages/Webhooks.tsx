@@ -44,18 +44,18 @@ export function Webhooks({ me, server }: { me: Me; server: Server }) {
   const webhooks = data.flat();
   return (
     <>
-      <title>{`Webhooks for ${server.name}`}</title>
+      <title>{`Logs for ${server.name}`}</title>
       <div className="heading">
-        <h2>Webhooks</h2>
+        <h2>Logs</h2>
         <button type="button" className="quiet" disabled={isValidating} onClick={() => void mutate()}>
           Check for new ones
         </button>
       </div>
-      <p className="hint">Webhooks are deleted after 30 days.</p>
+      <p className="hint">Every webhook that arrived, and what your server answered. We delete them after 30 days.</p>
       <Problem error={error} />
       {webhooks.length === 0 ? (
         <div className="empty">
-          <p>None have arrived yet. Put this address in your payment provider's test dashboard, then make a test payment.</p>
+          <p>No webhooks yet. Copy this address, paste it into your payment provider's test dashboard, then make a test payment.</p>
           <Copyable value={receivingAddress(me, server)} label="webhook address" />
         </div>
       ) : (

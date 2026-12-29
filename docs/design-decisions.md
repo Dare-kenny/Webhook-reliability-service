@@ -395,6 +395,16 @@ it: Render asks for some and makes up the rest. Render deploys only after the te
 The database connection skips Neon's connection pooler. Flyway needs a lock that lasts for a whole session, which
 the pooler does not support, and one service with 10 connections does not need it.
 
+## 47. The dashboard asks for proof before it shows anything
+
+A developer gives only an address and clicks "Run the tests". The next page asks them to prove the server is
+theirs, and every page about that server shows this request until they do. It gives one clear thing to do next.
+
+This is for guidance, not safety. The API is what protects other people: it refuses to send anything to a server
+that is not proved, and it only returns a user's own data.
+
+**Cost:** webhooks that arrive before the proof are kept, but the dashboard does not show them until after it.
+
 ## Known gaps
 
 - **Live data:** the check only catches payloads that state their mode. Attack tests also need the

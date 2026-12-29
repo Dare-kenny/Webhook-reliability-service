@@ -33,16 +33,18 @@ dashboard or with the API.
 Follow "Run it locally" in the [README](../README.md), then open http://localhost:8080 and sign in with
 GitHub. You do not need an API key.
 
-1. **Add a server.** Give the address on your own server that receives webhooks. The page then shows a
-   code for your server to publish, and checks it.
-2. **Copy the webhook address** it gives you. On the hosted version, this goes in your provider's test
-   dashboard. On your own machine, send a webhook yourself, as in [step 4](#4-send-a-test-webhook) below.
-3. **Webhooks** lists what arrived. Open one to see its content, every try and what your server
-   answered. **Send again** delivers it once more.
+1. **Add a server.** Give the address on your test server that receives webhooks, and click **Run the tests**.
+2. **Prove the server is yours.** The page gives you a code to put on your server, then checks it. Until that
+   works, the logs and tests stay closed.
+3. **Copy the webhook address** it gives you. On the hosted version, paste it into your provider's test
+   dashboard and make a test payment. On your own machine, send a webhook yourself, as in
+   [step 4](#4-send-a-test-webhook) below.
 4. **Test setup** asks how your provider signs webhooks, and where to ask how many times a payment was
    credited. Each gives you a secret for your test server, shown once.
-5. **Tests** sends the difficult webhooks, then shows a report. After fixing your code, run them again:
-   your choices are filled in from last time.
+5. **Tests and bugs** sends the difficult webhooks, then shows what your code got wrong. After fixing it, run
+   them again: your choices are filled in from last time.
+6. **Logs** lists what arrived. Open one to see its content, every try and what your server answered.
+   **Send again** delivers it once more.
 
 Webhooks and reports are deleted after 30 days. Each webhook address accepts 30 webhooks a minute. Above
 that it answers `429`, and most providers send the webhook again later.

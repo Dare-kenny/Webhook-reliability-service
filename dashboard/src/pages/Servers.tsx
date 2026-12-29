@@ -1,12 +1,24 @@
 import { Link } from "react-router";
 
-import { type Server, useServers } from "../api";
+import { useServers } from "../api";
 import { Loading } from "../parts";
 
-function nextStep(server: Server) {
-  if (!server.verifiedAt) return <Link to={`/servers/${server.id}/connect`}>Prove it is yours</Link>;
-  if (!server.signatureSaved) return <Link to={`/servers/${server.id}/setup`}>Set up the tests</Link>;
-  return <Link to={`/servers/${server.id}/tests`}>Run the tests</Link>;
+function HowTo() {
+  return (
+    <section>
+      <h2>How to find bugs in your webhook code</h2>
+      <ol className="how-to">
+        <li>Add your server's address, and click Run the tests.</li>
+        <li>Prove the server is yours. We give you a code to put on it.</li>
+        <li>
+          Copy the webhook address we give you, and paste it into your payment provider's test dashboard. Then make a test
+          payment.
+        </li>
+        <li>Tell us how your provider signs webhooks.</li>
+        <li>Run the tests, then look at your logs and bugs.</li>
+      </ol>
+    </section>
+  );
 }
 
 export function Servers() {
@@ -26,8 +38,8 @@ export function Servers() {
       {servers.length === 0 ? (
         <div className="empty">
           <p>
-            A server is your own app, the one that receives payment webhooks. Add the test copy of it to start. Never add a
-            server that handles real money.
+            Want to know if the code that receives your webhooks has a bug? Add the server it runs on. Use a test server, never
+            one that handles real money.
           </p>
           <Link className="button" to="/servers/new">
             Add a server
@@ -53,12 +65,15 @@ export function Servers() {
                 <td>
                   <code>{server.targetUrl}</code>
                 </td>
-                <td>{nextStep(server)}</td>
+                <td>
+                  <Link to={`/servers/${server.id}/tests`}>Run the tests</Link>
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
+      <HowTo />
     </>
   );
 }
