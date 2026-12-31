@@ -137,6 +137,28 @@ Leave your local app as it is, and make a second one:
 
 Then put the online address in the README and in the project's **About** box on GitHub.
 
+## Proof with GitHub
+
+This lets developers prove that a server is theirs without changing its code. The site works without it.
+
+1. Open [this link](https://github.com/settings/apps/new?name=Webhook+reliability+proof&description=Checks+that+a+server+is+yours.+It+can+see+deployment+records%2C+but+not+your+code.&url=https%3A%2F%2Fwebhook-reliability-service.onrender.com&callback_urls%5B%5D=https%3A%2F%2Fwebhook-reliability-service.onrender.com%2Fgithub%2Fcallback&request_oauth_on_install=true&public=true&webhook_active=false&deployments=read). It opens GitHub's form for a new GitHub App, already filled in.
+2. Check these:
+   - **Callback URL** is `https://webhook-reliability-service.onrender.com/github/callback`
+   - **Request user authorization (OAuth) during installation** is ticked
+   - **Webhook**, **Active** is not ticked
+   - **Repository permissions**, **Deployments** is **Read-only**
+   - **Any account** is chosen at the bottom
+3. Click **Create GitHub App**. If the name is taken, choose another.
+4. The next page shows the **Client ID**. Click **Generate a new client secret** and copy it straight away.
+5. The address of that page ends in the app's name, such as `webhook-reliability-proof`.
+6. On Render, open the service, click **Environment**, and add all three:
+
+   | Name | Value |
+   | --- | --- |
+   | `GITHUB_APP_NAME` | The app's name from step 5 |
+   | `GITHUB_APP_CLIENT_ID` | From step 4 |
+   | `GITHUB_APP_CLIENT_SECRET` | From step 4 |
+
 ## Looking after it
 
 - **Something is wrong:** look at **Logs** on Render, and at the Worker's logs on Cloudflare.

@@ -11,3 +11,8 @@ services:
       SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_GITHUB_TOKENURI: http://host.docker.internal:13100/token
       SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_GITHUB_USERINFOURI: http://host.docker.internal:13100/user
       WEBHOOKS_ATTACKS_CREDITWAIT: 2s
+      GITHUB_APP_NAME: proof-app
+      GITHUB_APP_CLIENT_ID: stand-in
+      GITHUB_APP_CLIENT_SECRET: stand-in
+      WEBHOOKS_PROOF_GITHUBAPP_WEBURL: http://host.docker.internal:13100
+      WEBHOOKS_PROOF_GITHUBAPP_APIURL: http://host.docker.internal:13100/api

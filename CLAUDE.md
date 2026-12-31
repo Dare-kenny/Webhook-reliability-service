@@ -46,6 +46,8 @@ Update this section as work moves forward.
   Step 5 (load tests, in loadtest/) is committed. Step 6 (launch): the service is
   live at https://webhook-reliability-service.onrender.com and the Worker is deployed. Next: the
   Worker needs its two secrets and a new deploy (docs/launch.md step 7), then a full online test (step 8).
+- Built: proof of a server with GitHub or DNS, without code changes (decision 48), on dashboard-implementation.
+  The owner must register a GitHub App before the GitHub way appears online (docs/launch.md).
 - Dashboard look, from the owner: React, one solid colour, no gradients, no purple, no matching cards,
   no italics.
 - The service must work with any payment provider. Attack tests use signature settings chosen by the

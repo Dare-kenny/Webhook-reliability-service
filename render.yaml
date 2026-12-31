@@ -18,6 +18,10 @@ services:
       - { key: GITHUB_CLIENT_ID, sync: false }
       - { key: GITHUB_CLIENT_SECRET, sync: false }
       - { key: RECEIVE_URL, sync: false }
+      # Optional: see "Proof with GitHub" in docs/launch.md. Set all three or none.
+      - { key: GITHUB_APP_NAME, sync: false }
+      - { key: GITHUB_APP_CLIENT_ID, sync: false }
+      - { key: GITHUB_APP_CLIENT_SECRET, sync: false }
       # Render makes these up. The Worker needs the first two as well.
       - { key: INGEST_TOKEN, generateValue: true }
       - { key: INGEST_KEY_SECRET, generateValue: true }

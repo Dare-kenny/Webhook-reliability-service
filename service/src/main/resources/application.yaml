@@ -71,6 +71,15 @@ webhooks:
   secrets-key: ${SECRETS_KEY}
   # The Worker's public address. The dashboard shows it, so users know where to send webhooks.
   receive-url: ${RECEIVE_URL:http://localhost:8787}
+  proof:
+    dns-server: "" # Empty means the computer's own. Tests use a stand-in.
+    # A GitHub App that can only read deployment records. Leave all three empty to do without it.
+    github-app:
+      name: ${GITHUB_APP_NAME:}
+      client-id: ${GITHUB_APP_CLIENT_ID:}
+      client-secret: ${GITHUB_APP_CLIENT_SECRET:}
+      web-url: https://github.com
+      api-url: https://api.github.com
   attacks:
     # Many handlers reply first and credit later, so each test watches this long.
     credit-wait: 10s

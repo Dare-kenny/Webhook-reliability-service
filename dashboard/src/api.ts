@@ -4,8 +4,14 @@ export interface Me {
   login: string;
   verificationCode: string;
   verificationPath: string;
+  verificationDnsPrefix: string;
+  /** Null when this copy of the service has no GitHub App. */
+  chooseReposUrl: string | null;
   receiveUrl: string;
 }
+
+/** The ways to prove that a server is yours. */
+export type Proof = "GITHUB" | "DNS" | "FILE";
 
 /** The API calls this an endpoint. */
 export interface Server {
@@ -17,6 +23,10 @@ export interface Server {
   createdAt: string;
   signatureSaved: boolean;
   checkSaved: boolean;
+  /** The ones that can work for this server, easiest first. */
+  proofs: Proof[];
+  /** The tests need a new proof. Webhooks still arrive. */
+  proofRanOut: boolean;
 }
 
 export type DeliveryStatus = "PENDING" | "DELIVERING" | "SUCCEEDED" | "DEAD";

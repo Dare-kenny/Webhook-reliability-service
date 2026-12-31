@@ -2,8 +2,8 @@ import { NavLink, Route, Routes, useParams } from "react-router";
 
 import { type Me, useServers } from "../api";
 import { Loading, Problem } from "../parts";
-import { ProveServer } from "./AddServer";
 import { Details } from "./Details";
+import { ProveServer } from "./ProveServer";
 import { Tests } from "./Tests";
 import { TestSetupPage } from "./TestSetup";
 import { Webhooks } from "./Webhooks";
@@ -31,7 +31,7 @@ export function ServerPages({ me }: { me: Me }) {
       {/* The key resets forms when the address changes from one server to another. */}
       <Routes key={server.id}>
         <Route index element={<Webhooks me={me} server={server} />} />
-        <Route path="tests" element={<Tests me={me} server={server} />} />
+        <Route path="tests" element={server.proofRanOut ? <ProveServer me={me} server={server} /> : <Tests me={me} server={server} />} />
         <Route path="setup" element={<TestSetupPage server={server} />} />
         <Route path="details" element={<Details me={me} server={server} />} />
         <Route path="*" element={<Problem error="There is no page at this address." />} />

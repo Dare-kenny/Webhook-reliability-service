@@ -131,12 +131,12 @@ exist, so IDs cannot be probed. A test calls the API as a second user to check t
 **Cost:** a new query that forgets the filter would leak data. Postgres row-level security would guard
 against that, but it needs the user set on every pooled connection, including for background work.
 
-## 19. URL ownership is proved with a file
+## 19. URL ownership can be proved with a file
 
 The user publishes a code at `/.well-known/webhook-reliability.txt`. Without this, anyone could aim the
 service and its attack tests at a stranger's server. The path is at the root, so controlling
 one page on a shared host is not enough. DNS records would also prove ownership but do not work for
-local servers or free hosting subdomains.
+local servers or free hosting subdomains. Two ways that need no code change were added later (see 48).
 
 Events for an unverified endpoint are kept but not sent, so nothing is lost during setup.
 
@@ -404,6 +404,39 @@ This is for guidance, not safety. The API is what protects other people: it refu
 that is not proved, and it only returns a user's own data.
 
 **Cost:** webhooks that arrive before the proof are kept, but the dashboard does not show them until after it.
+
+## 48. A server can be proved without changing its code
+
+At some companies, a small code change needs meetings and approvals. So the page now offers the easiest way that
+can work for the address, and keeps the file (see 19) as the last choice.
+
+**GitHub.** When Render deploys an app, it writes the app's address in the repo's deployment records on GitHub.
+The user shares the repo, and we accept it only if:
+
+- they can make changes to the repo, not just see it
+- the record was made by Render's own GitHub App, checked by its number, which nobody else can use
+- the latest status of that deployment is a success, at exactly the same host name
+- the address is one that Render hands out, ending in `.onrender.com`
+
+The last rule leaves out custom domains, which can use DNS. Other hosting companies can be added to the list in
+`GithubProof` after checking what they write.
+
+It uses a GitHub App and not the OAuth app that signs people in. A GitHub App can be limited to reading
+deployment records in the repos a user picks. The OAuth permission for this covers every repo, and does not let
+us check who can change a private one. The token GitHub gives us is used once and never saved.
+
+Without that token the proof cannot be looked up again, so it runs out after 30 days and the user clicks the
+button again. The other proofs are looked up before every run (see 29).
+
+**DNS.** The user adds a TXT record named `_webhook-reliability.` and then the exact host name. A record on the
+parent domain is not enough, because a parent domain can be shared by many customers of one company.
+
+**Not chosen:** sending webhooks signed with the user's test secret, to see if the server can tell them from fake
+ones. It cannot prove a server that accepts everything, which is the kind this service exists to find.
+
+**Cost:** GitHub deletes these records after 90 days, so an app that was not deployed for that long needs a new
+deploy. If an address on Render gets a new owner, the old owner's record could still work until then. Webhooks
+keep being delivered after any proof, as before.
 
 ## Known gaps
 

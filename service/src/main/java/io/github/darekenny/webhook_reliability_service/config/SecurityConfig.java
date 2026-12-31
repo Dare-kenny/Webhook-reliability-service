@@ -76,6 +76,9 @@ class SecurityConfig {
 				// A leaked key must not be able to create more keys.
 				.requestMatchers("/api/keys/**")
 				.hasRole(UserPrincipal.SIGNED_IN)
+				// GitHub sends the browser back, so a key cannot finish this.
+				.requestMatchers("/api/endpoints/*/github-proof", "/github/callback")
+				.hasRole(UserPrincipal.SIGNED_IN)
 				.requestMatchers("/api/**")
 				.authenticated()
 				.anyRequest()

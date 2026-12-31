@@ -6,6 +6,8 @@ import java.util.UUID;
 import io.github.darekenny.webhook_reliability_service.account.ApiKeys;
 import io.github.darekenny.webhook_reliability_service.config.WebhookProperties;
 import io.github.darekenny.webhook_reliability_service.outbound.OwnershipCheck;
+import io.github.darekenny.webhook_reliability_service.ownership.DnsProof;
+import io.github.darekenny.webhook_reliability_service.ownership.GithubProof;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -34,16 +36,21 @@ class AccountController {
 
 	private final ApiKeys keys;
 
+	private final GithubProof github;
+
 	private final String receiveUrl;
 
-	AccountController(DSLContext db, ApiKeys keys, WebhookProperties properties) {
+	AccountController(DSLContext db, ApiKeys keys, GithubProof github, WebhookProperties properties) {
 		this.db = db;
 		this.keys = keys;
+		this.github = github;
 		this.receiveUrl = properties.receiveUrl();
 	}
 
-	/** Webhooks go to {@code receiveUrl}, then {@code /in/} and the endpoint's ingest key. */
-	record Me(String login, String verificationCode, String verificationPath, String receiveUrl) {
+	/** Webhooks go to {@code receiveUrl}, then {@code /in/} and the endpoint's ingest key.
+	 * {@code chooseReposUrl} is null without a GitHub App. */
+	record Me(String login, String verificationCode, String verificationPath, String verificationDnsPrefix,
+			String chooseReposUrl, String receiveUrl) {
 	}
 
 	record NewKey(@NotBlank @Size(max = 100) String name) {
@@ -54,7 +61,8 @@ class AccountController {
 		return this.db.select(USERS.GITHUB_LOGIN, USERS.VERIFICATION_CODE)
 			.from(USERS)
 			.where(USERS.ID.eq(userId))
-			.fetchSingle(r -> new Me(r.value1(), r.value2(), OwnershipCheck.PATH, this.receiveUrl));
+			.fetchSingle(r -> new Me(r.value1(), r.value2(), OwnershipCheck.PATH, DnsProof.PREFIX,
+					this.github.ready() ? this.github.chooseReposUrl() : null, this.receiveUrl));
 	}
 
 	@GetMapping("/keys")

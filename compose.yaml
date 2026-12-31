@@ -27,6 +27,9 @@ services:
       # From .env. Without them the service runs, but nobody can sign in.
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-not-set}
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-not-set}
+      GITHUB_APP_NAME: ${GITHUB_APP_NAME:-}
+      GITHUB_APP_CLIENT_ID: ${GITHUB_APP_CLIENT_ID:-}
+      GITHUB_APP_CLIENT_SECRET: ${GITHUB_APP_CLIENT_SECRET:-}
       # Lets it deliver to a handler on your own machine, at http://host.docker.internal:PORT
       ALLOW_PRIVATE_TARGETS: "true"
       # Numbers for Prometheus. This port is not listed under ports, so only the containers can reach it.

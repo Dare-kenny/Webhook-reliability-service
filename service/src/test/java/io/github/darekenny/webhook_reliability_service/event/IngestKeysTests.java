@@ -8,7 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class IngestKeysTests {
 
 	private final IngestKeys keys = new IngestKeys(
-			new WebhookProperties("unused", "test-ingest-key-secret-0123456789", "unused", "unused", null, null));
+			new WebhookProperties("unused", "test-ingest-key-secret-0123456789", "unused", "unused", null, null, null));
 
 	/** The Worker's tests accept this same key, which proves that both sides agree. */
 	@Test

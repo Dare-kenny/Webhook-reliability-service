@@ -19,6 +19,11 @@ export function Privacy() {
         <dd>Your GitHub ID and username. We do not keep your email address or your GitHub password.</dd>
         <dt>About your servers</dt>
         <dd>Their names and addresses. Signing secrets are encrypted. We keep only a fingerprint of each API key.</dd>
+        <dt>If you prove a server with GitHub</dt>
+        <dd>
+          We look at the deployment records of the repos you choose, once, and keep only that the server is yours. We cannot see
+          your code.
+        </dd>
         <dt>Webhooks and reports</dt>
         <dd>
           Each webhook as it arrived, every try to deliver it, and the start of what your server answered. Test reports are

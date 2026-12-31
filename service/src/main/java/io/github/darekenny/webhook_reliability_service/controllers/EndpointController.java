@@ -7,11 +7,13 @@ import java.util.Optional;
 import java.util.UUID;
 
 import io.github.darekenny.webhook_reliability_service.event.IngestKeys;
-import io.github.darekenny.webhook_reliability_service.outbound.OwnershipCheck;
+import io.github.darekenny.webhook_reliability_service.ownership.Ownership;
+import io.github.darekenny.webhook_reliability_service.ownership.ProofMethod;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import org.jooq.DSLContext;
+import org.jooq.Record;
 import org.jooq.SelectField;
 import org.jooq.impl.DSL;
 import org.springframework.http.HttpStatus;
@@ -22,6 +24,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
@@ -38,7 +41,7 @@ class EndpointController {
 
 	private static final int MAX_ENDPOINTS = 20;
 
-	/** In the order of the Endpoint record. Leaves out user_id. */
+	/** In the order of the Saved record. Leaves out user_id. */
 	private static final List<SelectField<?>> COLUMNS = List.of(ENDPOINTS.ID, ENDPOINTS.NAME, ENDPOINTS.INGEST_KEY,
 			ENDPOINTS.TARGET_URL, ENDPOINTS.VERIFIED_AT, ENDPOINTS.CREATED_AT,
 			DSL.field(DSL.exists(DSL.selectOne()
@@ -46,15 +49,15 @@ class EndpointController {
 				.where(SIGNATURE_SETTINGS.ENDPOINT_ID.eq(ENDPOINTS.ID)))),
 			DSL.field(DSL.exists(DSL.selectOne()
 				.from(CHECK_SETTINGS)
-				.where(CHECK_SETTINGS.ENDPOINT_ID.eq(ENDPOINTS.ID)))));
+				.where(CHECK_SETTINGS.ENDPOINT_ID.eq(ENDPOINTS.ID)))), ENDPOINTS.PROOF_METHOD);
 
 	private final DSLContext db;
 
-	private final OwnershipCheck ownership;
+	private final Ownership ownership;
 
 	private final IngestKeys ingestKeys;
 
-	EndpointController(DSLContext db, OwnershipCheck ownership, IngestKeys ingestKeys) {
+	EndpointController(DSLContext db, Ownership ownership, IngestKeys ingestKeys) {
 		this.db = db;
 		this.ownership = ownership;
 		this.ingestKeys = ingestKeys;
@@ -66,9 +69,22 @@ class EndpointController {
 	record NewName(@NotBlank @Size(max = 100) String name) {
 	}
 
-	/** The last two say which parts of the attack test setup are done. */
+	private record Saved(UUID id, String name, String ingestKey, String targetUrl, OffsetDateTime verifiedAt,
+			OffsetDateTime createdAt, boolean signatureSaved, boolean checkSaved, String proofMethod) {
+	}
+
+	/** The two "saved" fields say which parts of the attack test setup are done. {@code proofs} are the ways to
+	 * verify it, easiest first, and {@code proofRanOut} means that tests need a new one. */
 	record Endpoint(UUID id, String name, String ingestKey, String targetUrl, OffsetDateTime verifiedAt,
-			OffsetDateTime createdAt, boolean signatureSaved, boolean checkSaved) {
+			OffsetDateTime createdAt, boolean signatureSaved, boolean checkSaved, List<ProofMethod> proofs,
+			boolean proofRanOut) {
+	}
+
+	private Endpoint view(Record row) {
+		Saved one = row.into(Saved.class);
+		return new Endpoint(one.id(), one.name(), one.ingestKey(), one.targetUrl(), one.verifiedAt(), one.createdAt(),
+				one.signatureSaved(), one.checkSaved(), this.ownership.options(URI.create(one.targetUrl())),
+				Ownership.ranOut(ProofMethod.valueOf(one.proofMethod()), one.verifiedAt()));
 	}
 
 	@PostMapping
@@ -85,7 +101,7 @@ class EndpointController {
 			.set(ENDPOINTS.INGEST_KEY, this.ingestKeys.create())
 			.set(ENDPOINTS.TARGET_URL, request.targetUrl())
 			.returningResult(COLUMNS)
-			.fetchSingleInto(Endpoint.class);
+			.fetchSingle(this::view);
 	}
 
 	@GetMapping
@@ -94,7 +110,7 @@ class EndpointController {
 			.from(ENDPOINTS)
 			.where(ENDPOINTS.USER_ID.eq(userId))
 			.orderBy(ENDPOINTS.CREATED_AT.desc())
-			.fetchInto(Endpoint.class);
+			.fetch(this::view);
 	}
 
 	/** Only the name. A new address would need new proof of ownership, so that is a new endpoint. */
@@ -105,7 +121,7 @@ class EndpointController {
 			.where(ENDPOINTS.ID.eq(id))
 			.and(ENDPOINTS.USER_ID.eq(userId))
 			.returningResult(COLUMNS)
-			.fetchOptionalInto(Endpoint.class)
+			.fetchOptional(this::view)
 			.orElseThrow(EndpointController::notFound);
 	}
 
@@ -130,7 +146,11 @@ class EndpointController {
 
 	/** No transaction is open while the user's server is called. */
 	@PostMapping("/{id}/verify")
-	Endpoint verify(@CurrentUser UUID userId, @PathVariable UUID id) {
+	Endpoint verify(@CurrentUser UUID userId, @PathVariable UUID id,
+			@RequestParam(defaultValue = "FILE") ProofMethod method) {
+		if (method == ProofMethod.GITHUB) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use the dashboard to prove it with GitHub");
+		}
 		var mine = ENDPOINTS.ID.eq(id).and(ENDPOINTS.USER_ID.eq(userId));
 		var target = this.db.select(ENDPOINTS.TARGET_URL, USERS.VERIFICATION_CODE)
 			.from(ENDPOINTS)
@@ -139,15 +159,13 @@ class EndpointController {
 			.where(mine)
 			.fetchOptional()
 			.orElseThrow(EndpointController::notFound);
-		Optional<String> problem = this.ownership.findProblem(URI.create(target.value1()), target.value2());
+		Optional<String> problem = this.ownership.findProblem(method, URI.create(target.value1()), target.value2());
 		if (problem.isPresent()) {
 			throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, problem.get());
 		}
-		return this.db.update(ENDPOINTS)
-			.set(ENDPOINTS.VERIFIED_AT, OffsetDateTime.now())
-			.where(mine)
-			.returningResult(COLUMNS)
-			.fetchSingleInto(Endpoint.class);
+		this.ownership.save(userId, id, method);
+		return this.db.select(COLUMNS).from(ENDPOINTS).where(mine).fetchOptional(this::view)
+			.orElseThrow(EndpointController::notFound);
 	}
 
 	private static ResponseStatusException notFound() {

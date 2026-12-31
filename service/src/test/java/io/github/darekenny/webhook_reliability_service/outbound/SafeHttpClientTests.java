@@ -89,7 +89,7 @@ class SafeHttpClientTests {
 
 	private static WebhookProperties settings(boolean allowPrivate) {
 		Duration second = Duration.ofSeconds(1);
-		return new WebhookProperties("x".repeat(16), "unused", "unused", "unused",
+		return new WebhookProperties("x".repeat(16), "unused", "unused", "unused", null,
 				new WebhookProperties.Attacks(second, 1), new WebhookProperties.Delivery(1, 1, 1, second, second, second,
 				second, second.multipliedBy(2), second, allowPrivate));
 	}

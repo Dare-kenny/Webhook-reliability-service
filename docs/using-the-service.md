@@ -34,8 +34,11 @@ Follow "Run it locally" in the [README](../README.md), then open http://localhos
 GitHub. You do not need an API key.
 
 1. **Add a server.** Give the address on your test server that receives webhooks, and click **Run the tests**.
-2. **Prove the server is yours.** The page gives you a code to put on your server, then checks it. Until that
-   works, the logs and tests stay closed.
+2. **Prove the server is yours.** The page shows the easiest way for your address. Until one works, the logs and
+   tests stay closed.
+   - **GitHub**, for apps on Render (`.onrender.com`): choose the repo your app is built from. It lasts 30 days.
+   - **DNS**, for your own domain: add one TXT record where you manage the domain.
+   - **Code**, for everything else: your app shows a code at an address. There are examples to copy.
 3. **Copy the webhook address** it gives you. On the hosted version, paste it into your provider's test
    dashboard and make a test payment. On your own machine, send a webhook yourself, as in
    [step 4](#4-send-a-test-webhook) below.
@@ -90,6 +93,9 @@ Then ask the service to check it:
 curl -X POST localhost:8080/api/endpoints/ENDPOINT_ID/verify \
   -H "Authorization: Bearer YOUR_KEY"
 ```
+
+For your own domain, you can add a TXT record instead, named `_webhook-reliability.` and then your host name, with
+the same code as its value. Then add `?method=DNS` to the address above. Proof with GitHub needs the dashboard.
 
 A `verifiedAt` time in the reply means it worked. If not, the reply says what went wrong. Webhooks that
 arrive before you verify are kept but not sent. You can replay them afterwards.

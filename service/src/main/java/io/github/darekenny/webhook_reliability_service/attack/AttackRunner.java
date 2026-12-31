@@ -21,8 +21,9 @@ import io.github.darekenny.webhook_reliability_service.attack.AttackRuns.Request
 import io.github.darekenny.webhook_reliability_service.attack.AttackRuns.Result;
 import io.github.darekenny.webhook_reliability_service.monitoring.Metrics;
 import io.github.darekenny.webhook_reliability_service.outbound.CallResult;
-import io.github.darekenny.webhook_reliability_service.outbound.OwnershipCheck;
 import io.github.darekenny.webhook_reliability_service.outbound.SafeHttpClient;
+import io.github.darekenny.webhook_reliability_service.ownership.Ownership;
+import io.github.darekenny.webhook_reliability_service.ownership.ProofMethod;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -40,7 +41,7 @@ class AttackRunner {
 
 	private final SafeHttpClient http;
 
-	private final OwnershipCheck ownership;
+	private final Ownership ownership;
 
 	private final CreditCheck credits;
 
@@ -48,7 +49,7 @@ class AttackRunner {
 
 	private final Metrics metrics;
 
-	AttackRunner(SafeHttpClient http, OwnershipCheck ownership, CreditCheck credits, AttackRuns runs,
+	AttackRunner(SafeHttpClient http, Ownership ownership, CreditCheck credits, AttackRuns runs,
 			Metrics metrics) {
 		this.http = http;
 		this.ownership = ownership;
@@ -59,8 +60,8 @@ class AttackRunner {
 	}
 
 	/** {@code check} and {@code earlier} may be null. */
-	record Job(UUID runId, URI target, String verificationCode, AttackSettings.Signing signing,
-			CreditCheck.Target check, SampleWebhook event, SampleWebhook earlier, int creditsAfterBoth) {
+	record Job(UUID runId, URI target, ProofMethod proof, String verificationCode,
+			AttackSettings.Signing signing, CreditCheck.Target check, SampleWebhook event, SampleWebhook earlier, int creditsAfterBoth) {
 	}
 
 	private interface Attack {
@@ -105,7 +106,7 @@ class AttackRunner {
 	/** Returns why it stopped early, or null. */
 	private String runAll(Job job) throws InterruptedException {
 		// Checked again for every run, because a domain can change hands after it was verified.
-		Optional<String> problem = this.ownership.findProblem(job.target(), job.verificationCode());
+		Optional<String> problem = this.ownership.findProblem(job.proof(), job.target(), job.verificationCode());
 		if (problem.isEmpty() && job.check() != null) {
 			problem = this.credits.findProblem(job.check());
 		}

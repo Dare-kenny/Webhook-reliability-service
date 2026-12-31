@@ -2,9 +2,8 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { mutate } from "swr";
 
-import { type Me, type Server, send } from "../api";
-import { Copyable, Field, Problem, useAction } from "../parts";
-import { DeleteServer } from "./Details";
+import { type Server, send } from "../api";
+import { Field, Problem, useAction } from "../parts";
 
 export function AddServer() {
   const navigate = useNavigate();
@@ -59,50 +58,6 @@ export function AddServer() {
         <Problem error={error} />
         <button disabled={busy}>Run the tests</button>
       </form>
-    </>
-  );
-}
-
-/** Shown in place of every page about a server until its owner has proved it is theirs. */
-export function ProveServer({ me, server }: { me: Me; server: Server }) {
-  const check = useAction();
-  return (
-    <>
-      <title>Prove the server is yours</title>
-      <h1>Before you run the tests, prove the server is yours</h1>
-      <p>
-        This stops people from testing a server that belongs to someone else. After this, you can run the tests and see your
-        logs and bugs.
-      </p>
-      <ol className="how-to">
-        <li>
-          Copy this code:
-          <Copyable value={me.verificationCode} label="code" />
-        </li>
-        <li>
-          Make your server show the code at this address, on a line by itself:
-          <Copyable value={new URL(me.verificationPath, server.targetUrl).href} label="address" />
-        </li>
-        <li>Click the button, and we will look for the code. Leave it there, because we look again before each run.</li>
-      </ol>
-      <Problem error={check.error} />
-      <button
-        type="button"
-        disabled={check.busy}
-        onClick={() =>
-          check.run(async () => {
-            await send("POST", `/api/endpoints/${server.id}/verify`);
-            await mutate("/api/endpoints");
-          })
-        }
-      >
-        {check.busy ? "Checking" : "Check my server"}
-      </button>
-      <h2>Wrong address?</h2>
-      <p>
-        You added <code>{server.targetUrl}</code>. To change it, delete this server and add it again.
-      </p>
-      <DeleteServer server={server} />
     </>
   );
 }

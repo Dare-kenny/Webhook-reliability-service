@@ -45,7 +45,8 @@ sequenceDiagram
 4. The service checks that it is a full `http` or `https` URL, then creates an ingest key: random bytes
    and a short signature.
 5. They publish their verification code on their server at `/.well-known/webhook-reliability.txt`, then
-   call `POST /api/endpoints/{id}/verify`. The service fetches that file and looks for the code.
+   call `POST /api/endpoints/{id}/verify`. The service fetches that file and looks for the code. A DNS record or a
+   GitHub deployment record can prove it too: see [decision 48](design-decisions.md#48-a-server-can-be-proved-without-changing-its-code).
 6. The developer builds their receiving URL from the key: `https://<worker address>/in/<ingestKey>`.
 7. They enter that URL in the payment provider's **test** dashboard.
 

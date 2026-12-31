@@ -8,6 +8,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 import io.github.darekenny.webhook_reliability_service.event.LiveDataCheck;
+import io.github.darekenny.webhook_reliability_service.ownership.Ownership;
+import io.github.darekenny.webhook_reliability_service.ownership.ProofMethod;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -66,7 +68,8 @@ public class AttackLauncher {
 			throw badRequest("Set testServer to true to confirm that this is a test server. "
 					+ "The tests create fake payments");
 		}
-		var endpoint = this.db.select(ENDPOINTS.TARGET_URL, ENDPOINTS.VERIFIED_AT, USERS.VERIFICATION_CODE)
+		var endpoint = this.db.select(ENDPOINTS.TARGET_URL, ENDPOINTS.VERIFIED_AT, USERS.VERIFICATION_CODE,
+				ENDPOINTS.PROOF_METHOD)
 			.from(ENDPOINTS)
 			.join(USERS)
 			.on(USERS.ID.eq(ENDPOINTS.USER_ID))
@@ -76,6 +79,11 @@ public class AttackLauncher {
 			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such endpoint"));
 		if (endpoint.value2() == null) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "Verify the endpoint before testing it");
+		}
+		ProofMethod proof = ProofMethod.valueOf(endpoint.value4());
+		if (Ownership.ranOut(proof, endpoint.value2())) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT,
+					"The proof from GitHub lasts 30 days. Prove that the server is yours again");
 		}
 		var signing = this.settings.signing(endpointId)
 			.orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
@@ -88,8 +96,8 @@ public class AttackLauncher {
 		var check = this.settings.check(endpointId).orElse(null);
 
 		UUID runId = this.runs.open(userId, endpointId, this.json.writeValueAsString(request));
-		var job = new AttackRunner.Job(runId, URI.create(endpoint.value1()), endpoint.value3(), signing, check, event,
-				earlier, creditsAfterBoth);
+		var job = new AttackRunner.Job(runId, URI.create(endpoint.value1()), proof, endpoint.value3(), signing, check,
+				event, earlier, creditsAfterBoth);
 		Thread.ofVirtual().name("attack-" + runId).start(() -> this.runner.run(job));
 		return runId;
 	}

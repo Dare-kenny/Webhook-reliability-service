@@ -21,6 +21,20 @@ function compose(...args) {
   execFileSync("docker", ["compose", "-p", "wrs-journey", ...files, ...args], { cwd: ROOT, stdio: ["ignore", "ignore", "inherit"] });
 }
 
+const RENDER = { performed_via_github_app: { id: 14658 } };
+
+/** What the stand-in for GitHub knows. Nothing is shared until the user chooses repos. */
+const githubApi = {
+  "/api/user/installations": { installations: [] },
+  "/api/user/installations/7/repositories": {
+    repositories: [{ name: "shop", owner: { login: "test-dev" }, pushed_at: "2026-01-01T00:00:00Z", permissions: { push: true } }],
+  },
+  "/api/repos/test-dev/shop/deployments": [{ id: 5, ...RENDER }],
+  "/api/repos/test-dev/shop/deployments/5/statuses": [
+    { id: 1, state: "success", environment_url: "https://corner-shop.onrender.com", ...RENDER },
+  ],
+};
+
 function startGithub() {
   return createServer((request, response) => {
     const url = new URL(request.url, "http://localhost");
@@ -31,8 +45,18 @@ function startGithub() {
       response.writeHead(302, { Location: back.href }).end();
       return;
     }
+    const choosing = url.pathname === "/apps/proof-app/installations/new";
+    if (choosing || url.pathname === "/login/oauth/authorize") {
+      if (choosing) githubApi["/api/user/installations"] = { installations: [{ id: 7 }] };
+      response.writeHead(302, { Location: `${SITE}/github/callback?code=abc&state=${url.searchParams.get("state")}` }).end();
+      return;
+    }
     response.setHeader("Content-Type", "application/json");
-    response.end(JSON.stringify(url.pathname === "/token" ? { access_token: "t", token_type: "bearer" } : { id: 1, login: "test-dev" }));
+    if (url.pathname in githubApi) {
+      response.end(JSON.stringify(githubApi[url.pathname]));
+      return;
+    }
+    response.end(JSON.stringify(url.pathname.endsWith("token") ? { access_token: "t", token_type: "bearer" } : { id: 1, login: "test-dev" }));
   }).listen(13100);
 }
 
@@ -69,7 +93,11 @@ try {
   compose("up", "--build", "-d");
   await until("the service", async () => (await fetch(`${SITE}/livez`)).ok);
 
-  browser = await chromium.launch({ channel: process.env.CHANNEL ?? "chrome" });
+  browser = await chromium.launch({
+    channel: process.env.CHANNEL ?? "chrome",
+    // The service in Docker and the browser reach the stand-in for GitHub by the same name.
+    args: ["--host-resolver-rules=MAP host.docker.internal 127.0.0.1"],
+  });
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   page.setDefaultTimeout(20_000);
   const complaints = [];
@@ -111,6 +139,37 @@ try {
   await sees("Your servers");
   await look("no-servers");
 
+  // An app on Render: GitHub proves it, and asks which repos to share the first time.
+  async function add(address) {
+    await page.goto(`${SITE}/servers/new`);
+    await page.getByLabel("Your server's address").fill(address);
+    await click("Run the tests");
+    await sees("Before you run the tests, prove the server is yours");
+  }
+  async function removeServer(name) {
+    await click("Delete this server");
+    await click(`Delete ${name} for good`);
+    await sees("Want to know if the code");
+  }
+  await add("https://other-shop.onrender.com/webhook");
+  await sees("This is a free service, so it has some limits.");
+  await look("prove-with-github");
+  await click("Prove it with GitHub");
+  await sees("None of the repos you shared is deployed to");
+  await look("github-not-found");
+  await removeServer("other-shop.onrender.com");
+  await add("https://corner-shop.onrender.com/webhook");
+  await click("Prove it with GitHub");
+  await sees("Copy this webhook address");
+  await follow("Details");
+  await removeServer("corner-shop.onrender.com");
+
+  await add("https://pay.webhook-journey.invalid/webhook");
+  await click("Check my domain");
+  await sees("There is no TXT record at _webhook-reliability.pay.webhook-journey.invalid yet");
+  await look("prove-with-dns");
+  await removeServer("pay.webhook-journey.invalid");
+
   await follow("Add a server");
   await page.getByLabel("Your server's address").fill("http://localhost:3000/webhook");
   await sees("host.docker.internal");
@@ -120,10 +179,13 @@ try {
   await sees("Before you run the tests, prove the server is yours");
   assert.equal(await page.getByRole("link", { name: "Logs" }).count(), 0, "logs are open before the proof");
 
+  assert.equal(await page.getByText("Prove it with GitHub").count(), 0, "GitHub cannot prove this address");
+  await page.getByText("Spring Boot", { exact: true }).click();
+  await page.getByText("Something else", { exact: true }).click();
   await click("Check my server");
   await page.getByRole("alert").waitFor(); // The shop is not running yet.
   await look("prove-problem");
-  const code = await page.locator(".copyable code").first().textContent();
+  const code = await page.locator(".copyable code").getByText(/^wrs-verify-[\w-]+$/).textContent();
   shop = spawn(process.execPath, ["examples/shop.mjs", code], { cwd: ROOT, stdio: "ignore" });
   await until("the shop", async () => (await fetch(SHOP)).status === 404);
   await click("Check my server");

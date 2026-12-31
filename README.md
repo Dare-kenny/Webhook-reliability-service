@@ -68,7 +68,7 @@ curl localhost:8080/api/events/EVENT_ID -H "Authorization: Bearer YOUR_KEY"
 | --- | --- |
 | `POST /api/endpoints` | Adds a target URL and returns its ingest key |
 | `GET /api/endpoints` | Lists your endpoints |
-| `POST /api/endpoints/{id}/verify` | Checks that you control the target. Nothing is sent before this |
+| `POST /api/endpoints/{id}/verify` | Checks that you control the target, with a file or `?method=DNS`. Nothing is sent before this |
 | `PATCH /api/endpoints/{id}` | Renames an endpoint |
 | `DELETE /api/endpoints/{id}` | Deletes an endpoint with its events, settings and reports |
 | `GET /api/me` | Shows your GitHub login and verification code |

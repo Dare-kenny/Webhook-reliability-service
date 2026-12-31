@@ -60,6 +60,7 @@ Checked against each tool's own pages on 28 December 2026.
 | Queue | [Cloudflare Queues](https://developers.cloudflare.com/queues/platform/pricing/) | 10,000 operations a day, roughly 3,300 webhooks | Not stated |
 | Wake-up call | [Cloudflare Cron Triggers](https://developers.cloudflare.com/workers/platform/limits/) | 5. We use 1 | Does not apply |
 | Java service | [Render](https://render.com/docs/free) | 750 hours and [5 GB sent](https://render.com/pricing) a month | Paused until next month, if no payment card was added |
+| Proof with GitHub | [GitHub App](https://docs.github.com/en/apps/github-marketplace/github-marketplace-overview/about-github-marketplace-for-apps) | [5,000 requests an hour](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) for each user | Users can prove it another way |
 | Database | [Neon Postgres](https://neon.com/docs/introduction/plans) | 1 GB, and 100 CU-hours a month (400 hours at the smallest size) | Paused, or refuses new data. No card needed |
 
 The 3,300 figure is an estimate based on three queue operations for each webhook. By our estimate, waking
