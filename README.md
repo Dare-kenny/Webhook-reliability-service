@@ -14,7 +14,7 @@ It works with any provider that signs with HMAC or a fixed token. Use test-mode 
   own computer.
 - **Every choice is explained** in the [design decisions](docs/design-decisions.md).
 
-**Status:** built, and [about to go online](docs/launch.md).
+**Try it:** https://webhook-reliability-service.onrender.com. After a quiet time it takes 1 to 2 minutes to wake up.
 
 ```
 provider -> worker/ (Cloudflare Worker + Queue) -> service/ (Spring Boot + Postgres) -> your handler
@@ -39,10 +39,11 @@ npm run dev                      # Worker and a local queue on :8787
 
 Open http://localhost:8080 and sign in. You can do everything there: see
 [using the service](docs/using-the-service.md#in-the-dashboard). The rest of this section uses the API
-instead, so create an API key on the Account page, which also shows your verification code.
-Start the example handler with it, in another terminal:
+instead, so create an API key on the Account page.
+Get your verification code with it, then start the example handler in another terminal:
 
 ```sh
+curl localhost:8080/api/me -H "Authorization: Bearer YOUR_KEY"
 node examples/handler.mjs YOUR_VERIFICATION_CODE
 ```
 

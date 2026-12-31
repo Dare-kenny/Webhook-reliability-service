@@ -43,8 +43,9 @@ Update this section as work moves forward.
   approved in docs/stage-4-plan.md. Step 1 (API gaps) is committed. Step 2 (dashboard,
   in dashboard/) is committed. Step 3 (safety before
   launch) is committed. Step 4 (monitoring, in monitoring/) is committed.
-  Step 5 (load tests, in loadtest/) is committed. Step 6 (launch): the files are
-  committed. The owner follows docs/launch.md, then the README needs the online address.
+  Step 5 (load tests, in loadtest/) is committed. Step 6 (launch): the service is
+  live at https://webhook-reliability-service.onrender.com and the Worker is deployed. Next: the
+  Worker needs its two secrets and a new deploy (docs/launch.md step 7), then a full online test (step 8).
 - Dashboard look, from the owner: React, one solid colour, no gradients, no purple, no matching cards,
   no italics.
 - The service must work with any payment provider. Attack tests use signature settings chosen by the

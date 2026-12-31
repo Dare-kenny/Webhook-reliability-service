@@ -64,7 +64,7 @@ It refuses every webhook for now, because it has no secrets yet.
    Keep three values:
 
    - **Database user** and **database password**, as above.
-   - **Database address**: `jdbc:postgresql://`, then the host, `/`, the database, and `?sslmode=require`. For
+   - **Database address**, with no user or password in it: `jdbc:postgresql://`, then the host, `/`, the database, and `?sslmode=require`. For
      the example: `jdbc:postgresql://ep-blue-sun-123.eu-central-1.aws.neon.tech/neondb?sslmode=require`
 
 ## 5. GitHub: sign-in for the online address
@@ -74,7 +74,7 @@ Leave your local app as it is, and make a second one:
 1. On GitHub, click your picture, **Settings**, **Developer settings**, **OAuth apps**, **New OAuth App**.
 2. **Application name:** Webhook reliability service
 3. **Homepage URL:** `https://webhook-reliability-service.onrender.com`
-4. **Authorization callback URL:**
+4. **Redirect URI** (GitHub used to call it "Authorization callback URL"):
    `https://webhook-reliability-service.onrender.com/login/oauth2/code/github`
 5. Click **Register application**, then **Generate a new client secret**. Keep the client ID and the secret.
 

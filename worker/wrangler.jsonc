@@ -6,7 +6,7 @@
   "observability": { "enabled": true },
   // The Java service's address online. Your own computer uses the one in .dev.vars instead.
   // The secrets INGEST_TOKEN and INGEST_KEY_SECRET are added by hand: see docs/launch.md.
-  "vars": { "SERVICE_URL": "http://localhost:8080" },
+  "vars": { "SERVICE_URL": "https://webhook-reliability-service.onrender.com" },
   "queues": {
     "producers": [{ "queue": "webhook-events", "binding": "EVENTS" }],
     "consumers": [
