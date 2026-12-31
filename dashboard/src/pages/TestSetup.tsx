@@ -33,7 +33,6 @@ export function TestSetupPage({ server }: { server: Server }) {
     <>
       <title>{`Test setup for ${server.name}`}</title>
       <SignatureForm server={server} saved={setup.signature} presets={presets} onSaved={saved} />
-      <CheckForm server={server} saved={setup.checkUrl} onSaved={saved} />
       {setup.signature ? (
         <p className="onward">
           <Link to={`/servers/${server.id}/tests`}>
@@ -217,78 +216,6 @@ function SignatureForm(props: {
         <NewSecret title="Saved. Copy this secret now." value={result.secret}>
           <p>Copy it, and put it on your test server where your provider's secret is now. Then restart the server.</p>
         </NewSecret>
-      ) : null}
-    </section>
-  );
-}
-
-/** The address is still being typed, so it may not be one yet. */
-function pathOf(url: string): string {
-  return URL.canParse(url) ? new URL(url).pathname : "/webhook-test/credits";
-}
-
-function CheckForm(props: { server: Server; saved: string | null; onSaved: () => Promise<unknown> }) {
-  const { server, saved } = props;
-  const [url, setUrl] = useState(saved ?? new URL("/webhook-test/credits", server.targetUrl).href);
-  const [generateSecret, setGenerateSecret] = useState(false);
-  const [result, setResult] = useState<{ secret: string | null; problem: string | null } | null>(null);
-  const { busy, error, run } = useAction();
-  return (
-    <section>
-      <h2>Let us check the money</h2>
-      <p>
-        Your server can say OK and still add the money twice. To catch that bug, we need to ask your server how many times it
-        added the money for a payment. Add a small page to your test server that answers this. You can skip it, but then you
-        have to check most results yourself.
-      </p>
-      <details>
-        <summary>What the page must do</summary>
-        <p>We send this request after each test:</p>
-        <pre tabIndex={0} aria-label="Request">{`GET ${pathOf(url)}?reference=wrs_test_123
-Webhook-Check-Signature: t=1767225600,v1=<code>`}</pre>
-        <p>Your server answers with how many times it added the money for that payment, or 0 if it does not know the payment:</p>
-        <pre tabIndex={0} aria-label="Answer">{`{ "reference": "wrs_test_123", "credits": 1 }`}</pre>
-        <p>
-          The code is an HMAC-SHA256, in hex, of the time, a dot and the reference (<code>1767225600.wrs_test_123</code>),
-          made with the secret you get below. Check it, and refuse times more than 5 minutes away, so that strangers cannot
-          read your data.
-        </p>
-      </details>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          void run(async () => {
-            setResult(await send("PUT", `/api/endpoints/${server.id}/check`, { url: url.trim(), generateSecret }));
-            setGenerateSecret(false);
-            await props.onSaved();
-          });
-        }}
-      >
-        <Field label="Address of that page" hint="It must be on the same server as your webhook address.">
-          {(ids) => (
-            <input {...ids} type="url" required maxLength={2000} spellCheck={false} value={url} onChange={(event) => setUrl(event.target.value)} />
-          )}
-        </Field>
-        {saved ? (
-          <label className="choice">
-            <input type="checkbox" checked={generateSecret} onChange={(event) => setGenerateSecret(event.target.checked)} />
-            Make a new secret, and stop using the old one
-          </label>
-        ) : null}
-        <Problem error={error} />
-        <button disabled={busy}>{busy ? "Checking" : saved ? "Save and check" : "Save and get a secret"}</button>
-      </form>
-      {result?.secret ? (
-        <NewSecret title="Saved. Copy this secret now." value={result.secret}>
-          <p>Put it on your test server, restart the server, then press the button again to check that it works.</p>
-        </NewSecret>
-      ) : null}
-      {result && !result.secret ? (
-        result.problem ? (
-          <Problem error={`Saved, but it does not work yet. ${result.problem}`} />
-        ) : (
-          <p role="status">Saved. Your server gave a correct answer.</p>
-        )
       ) : null}
     </section>
   );

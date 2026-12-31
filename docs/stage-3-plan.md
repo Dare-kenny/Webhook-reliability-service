@@ -1,5 +1,8 @@
 # Stage 3 plan: attack tests for any provider
 
+**Changed later:** the check endpoint in this plan was built, then removed. See decision 24 in
+[design-decisions.md](design-decisions.md).
+
 Status: **approved and built** on the `attack-tests` branch. Two small changes were made while building:
 
 - A `timestampHeader` setting was added, for providers that send the timestamp in its own header.

@@ -4,7 +4,6 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.List;
@@ -31,12 +30,11 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import static io.github.darekenny.webhook_reliability_service.jooq.Tables.ATTACK_RUNS;
-import static io.github.darekenny.webhook_reliability_service.jooq.Tables.CHECK_SETTINGS;
 import static io.github.darekenny.webhook_reliability_service.jooq.Tables.ENDPOINTS;
 import static io.github.darekenny.webhook_reliability_service.jooq.Tables.SIGNATURE_SETTINGS;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Runs the attacks on a real handler. The correct one must pass, and every bug must be caught. */
+/** Runs the attacks on a real handler. The correct one must fail nothing, and every bug must show. */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class AttackTests {
@@ -94,11 +92,31 @@ class AttackTests {
 		this.shop.close();
 	}
 
+	private static final List<String> TO_LOOK_UP = List.of("NORMAL", "DUPLICATE_IN_TURN", "DUPLICATE_AT_ONCE", "LATE",
+			"WRONG_ORDER");
+
+	private static final List<String> FORGED = List.of("FORGED_WRONG_SECRET", "FORGED_NO_SIGNATURE",
+			"FORGED_CHANGED_BODY");
+
+	/** How often the shop credited the payment that each result says to look up. */
+	private Map<String, Integer> credited(JsonNode report) {
+		return report.path("results").valueStream().collect(Collectors.toMap(r -> r.path("test").stringValue(), r -> {
+			String reference = r.path("requests").path(0).path("reference").stringValue();
+			if (r.path("outcome").stringValue().equals("CHECK_YOURSELF")) {
+				assertThat(r.path("reason").stringValue()).contains("Look up " + reference);
+			}
+			return this.shop.credited(reference);
+		}));
+	}
+
 	@Test
-	void correctHandlerPassesEverything() throws Exception {
-		setUp(true);
+	void correctHandlerFailsNothing() throws Exception {
+		setUp();
 		JsonNode report = attack(request());
-		assertThat(outcomes(report)).as(report.toString()).hasSize(8).allSatisfy((test, outcome) -> assertThat(outcome).isEqualTo("PASSED"));
+		assertThat(outcomes(report)).as(report.toString()).hasSize(8);
+		TO_LOOK_UP.forEach(test -> assertThat(outcomes(report)).containsEntry(test, "CHECK_YOURSELF"));
+		FORGED.forEach(test -> assertThat(outcomes(report)).containsEntry(test, "PASSED"));
+		TO_LOOK_UP.forEach(test -> assertThat(credited(report)).containsEntry(test, 1));
 		assertThat(report.path("status").stringValue()).isEqualTo("FINISHED");
 		assertThat(report.path("results").path(2).path("requests").size()).isEqualTo(5);
 
@@ -110,30 +128,30 @@ class AttackTests {
 		assertThat(ids.values().stream().filter(set -> set.size() == 1)).as("all but the wrong-order test").hasSize(4);
 	}
 
-	@Test
-	void creditingAfterTheReplyIsFine() throws Exception {
-		setUp(true);
-		this.shop.creditDelay = Duration.ofMillis(100);
-		assertThat(outcomes(attack(request())).values()).containsOnly("PASSED");
-	}
-
+	/** The tests must bring each bug out, so that the developer sees it when they look the payment up. */
 	@ParameterizedTest
-	@CsvSource({ "NO_SIGNATURE_CHECK, FORGED_WRONG_SECRET FORGED_NO_SIGNATURE FORGED_CHANGED_BODY",
-			"ACCEPTS_MISSING_SIGNATURE, FORGED_NO_SIGNATURE", "NO_MEMORY, DUPLICATE_IN_TURN DUPLICATE_AT_ONCE",
-			"LOOKS_UP_THEN_CREDITS, DUPLICATE_AT_ONCE", "REJECTS_OLD_EVENTS, LATE",
-			"PENDING_UNDOES_PAYMENT, WRONG_ORDER" })
-	void eachBugFailsItsOwnTests(Shop.Bug bug, String expected) throws Exception {
-		setUp(true);
+	@CsvSource({ "NO_MEMORY, DUPLICATE_IN_TURN, 2", "NO_MEMORY, DUPLICATE_AT_ONCE, 5",
+			"LOOKS_UP_THEN_CREDITS, DUPLICATE_AT_ONCE, 5", "PENDING_UNDOES_PAYMENT, WRONG_ORDER, 0",
+			"NO_SIGNATURE_CHECK, FORGED_WRONG_SECRET, 1", "NO_SIGNATURE_CHECK, FORGED_CHANGED_BODY, 1",
+			"ACCEPTS_MISSING_SIGNATURE, FORGED_NO_SIGNATURE, 1" })
+	void eachBugShowsInThePaymentToLookUp(Shop.Bug bug, String test, int credits) throws Exception {
+		setUp();
 		this.shop.bugs.add(bug);
 		JsonNode report = attack(request());
-		var failed = outcomes(report).entrySet().stream().filter(e -> e.getValue().equals("FAILED")).map(Map.Entry::getKey);
-		assertThat(failed).as(report.toString()).containsExactlyInAnyOrder(expected.split(" "));
-		assertThat(outcomes(report).values()).containsOnly("PASSED", "FAILED");
+		assertThat(outcomes(report)).as(report.toString()).containsEntry(test, "CHECK_YOURSELF");
+		assertThat(credited(report)).containsEntry(test, credits);
+	}
+
+	@Test
+	void refusingALateWebhookFails() throws Exception {
+		setUp();
+		this.shop.bugs.add(Shop.Bug.REJECTS_OLD_EVENTS);
+		assertThat(outcomes(attack(request()))).containsEntry("LATE", "FAILED").containsEntry("NORMAL", "CHECK_YOURSELF");
 	}
 
 	@Test
 	void rejectingEverythingIsNotAPass() throws Exception {
-		setUp(true);
+		setUp();
 		this.shop.bugs.add(Shop.Bug.REJECTS_EVERYTHING);
 		JsonNode report = attack(request());
 		assertThat(report.path("status").stringValue()).isEqualTo("STOPPED");
@@ -141,39 +159,19 @@ class AttackTests {
 	}
 
 	@Test
-	void withoutACheckEndpointItOnlyClaimsWhatItSaw() throws Exception {
-		setUp(false);
-		assertThat(outcomes(attack(request()))).containsEntry("NORMAL", "CHECK_YOURSELF")
-			.containsEntry("DUPLICATE_AT_ONCE", "CHECK_YOURSELF")
-			.containsEntry("FORGED_WRONG_SECRET", "PASSED");
-		this.shop.bugs.add(Shop.Bug.NO_SIGNATURE_CHECK);
-		assertThat(outcomes(attack(request()))).containsEntry("FORGED_WRONG_SECRET", "CHECK_YOURSELF");
-	}
-
-	@Test
 	void skipsTestsItWasNotGivenTheFieldsFor() throws Exception {
-		setUp(true);
+		setUp();
 		var outcomes = outcomes(attack(Map.of("testServer", true, "event", Map.of("body", PAID), "referencePath",
 				"/data/reference")));
-		assertThat(outcomes).containsEntry("NORMAL", "PASSED")
+		assertThat(outcomes).containsEntry("NORMAL", "CHECK_YOURSELF")
 			.containsEntry("FORGED_CHANGED_BODY", "SKIPPED")
 			.containsEntry("LATE", "SKIPPED")
 			.containsEntry("WRONG_ORDER", "SKIPPED");
 	}
 
 	@Test
-	void aCheckThatAlwaysSaysOneIsNotTrusted() throws Exception {
-		setUp(true);
-		this.shop.bugs.add(Shop.Bug.CHECK_ALWAYS_SAYS_ONE);
-		JsonNode report = attack(request());
-		assertThat(report.path("status").stringValue()).isEqualTo("STOPPED");
-		assertThat(report.path("problem").stringValue()).contains("does not exist");
-		assertThat(this.shop.received).isEmpty();
-	}
-
-	@Test
 	void sendsNothingOnceOwnershipIsGone() throws Exception {
-		setUp(true);
+		setUp();
 		this.shop.verificationCode = "someone-else";
 		JsonNode report = attack(request());
 		assertThat(report.path("status").stringValue()).isEqualTo("STOPPED");
@@ -183,7 +181,7 @@ class AttackTests {
 
 	@Test
 	void usesACaughtWebhook() throws Exception {
-		setUp(true);
+		setUp();
 		UUID eventId = UUID.randomUUID();
 		String ingestKey = this.db.fetchValue(ENDPOINTS.INGEST_KEY, ENDPOINTS.USER_ID.eq(this.userId));
 		call("POST", "/internal/events", "test-ingest-token-0123456789",
@@ -192,7 +190,7 @@ class AttackTests {
 				200);
 		var request = new HashMap<>(request());
 		request.put("event", Map.of("eventId", eventId));
-		assertThat(outcomes(attack(request)).values()).containsOnly("PASSED");
+		assertThat(outcomes(attack(request)).values()).containsOnly("PASSED", "CHECK_YOURSELF");
 
 		// Someone else's event looks the same as one that does not exist.
 		String eve = this.keys.create(newUser(), "test").key();
@@ -206,7 +204,7 @@ class AttackTests {
 
 	@Test
 	void oneRunAtATimeAndADailyLimit() throws Exception {
-		setUp(true);
+		setUp();
 		String first = call("POST", this.endpoint + "/attack-runs", this.key, request(), 202).path("id").stringValue();
 		call("POST", this.endpoint + "/attack-runs", this.key, request(), 409);
 		finished(first);
@@ -231,7 +229,7 @@ class AttackTests {
 
 	@Test
 	void aRestartClosesOpenRuns() throws Exception {
-		setUp(true);
+		setUp();
 		String id = call("POST", this.endpoint + "/attack-runs", this.key, request(), 202).path("id").stringValue();
 		this.runs.start(); // What happens at startup.
 		JsonNode report = call("GET", "/api/attack-runs/" + id, this.key, null, 200);
@@ -242,14 +240,10 @@ class AttackTests {
 	void secretsAreShownOnceAndStoredEncrypted() throws Exception {
 		verify();
 		String secret = call("PUT", this.endpoint + "/signature", this.key, SCHEME, 200).path("secret").stringValue();
-		String checkSecret = saveCheck().path("secret").stringValue();
 		assertThat(call("PUT", this.endpoint + "/signature", this.key, SCHEME, 200).path("secret").isNull()).isTrue();
-		assertThat(saveCheck().path("secret").isNull()).isTrue();
 
 		var signature = this.db.selectFrom(SIGNATURE_SETTINGS).fetch(SIGNATURE_SETTINGS.SECRET);
-		var check = this.db.selectFrom(CHECK_SETTINGS).fetch(CHECK_SETTINGS.SECRET);
 		assertThat(signature).isNotEmpty().noneMatch(bytes -> new String(bytes).contains(secret));
-		assertThat(check).isNotEmpty().noneMatch(bytes -> new String(bytes).contains(checkSecret));
 
 		var renew = new HashMap<>(SCHEME);
 		renew.put("generateSecret", true);
@@ -261,24 +255,21 @@ class AttackTests {
 	void showsSavedSetupWithoutSecrets() throws Exception {
 		verify();
 		JsonNode empty = call("GET", this.endpoint + "/test-setup", this.key, null, 200);
-		assertThat(empty.path("signature").isNull() && empty.path("checkUrl").isNull()
-				&& empty.path("lastRequest").isNull()).isTrue();
-		assertThat(endpointFlags()).containsExactly(false, false);
+		assertThat(empty.path("signature").isNull() && empty.path("lastRequest").isNull()).isTrue();
+		assertThat(signatureSaved()).isFalse();
 
 		String secret = call("PUT", this.endpoint + "/signature", this.key, SCHEME, 200).path("secret").stringValue();
-		String checkSecret = saveCheck().path("secret").stringValue();
 		JsonNode saved = call("GET", this.endpoint + "/test-setup", this.key, null, 200);
 		SCHEME.forEach((name, value) -> assertThat(saved.path("signature").path(name).stringValue()).isEqualTo(value));
-		assertThat(saved.path("checkUrl").stringValue()).isEqualTo(this.shop.url("/credits"));
-		assertThat(saved.toString()).doesNotContain(secret, checkSecret);
-		assertThat(endpointFlags()).containsExactly(true, true);
+		assertThat(saved.toString()).doesNotContain(secret);
+		assertThat(signatureSaved()).isTrue();
 	}
 
 	@Test
 	void listsRunsAndKeepsTheEndpointWhileOneIsGoing() throws Exception {
-		setUp(true);
+		setUp();
 		assertThat(call("GET", this.endpoint + "/attack-runs", this.key, null, 200).size()).isZero();
-		this.shop.bugs.add(Shop.Bug.NO_MEMORY);
+		this.shop.bugs.add(Shop.Bug.REJECTS_OLD_EVENTS);
 		String id = call("POST", this.endpoint + "/attack-runs", this.key, request(), 202).path("id").stringValue();
 		call("DELETE", this.endpoint, this.key, null, 409);
 		finished(id);
@@ -286,8 +277,9 @@ class AttackTests {
 		JsonNode runs = call("GET", this.endpoint + "/attack-runs", this.key, null, 200);
 		assertThat(runs.size()).isEqualTo(1);
 		assertThat(runs.path(0).path("id").stringValue()).isEqualTo(id);
-		assertThat(runs.path(0).path("passed").intValue()).isEqualTo(6);
-		assertThat(runs.path(0).path("failed").intValue()).isEqualTo(2);
+		assertThat(runs.path(0).path("passed").intValue()).isEqualTo(3);
+		assertThat(runs.path(0).path("failed").intValue()).isEqualTo(1);
+		assertThat(runs.path(0).path("checkYourself").intValue()).isEqualTo(4);
 		assertThat(runs.path(0).path("skipped").intValue()).isZero();
 		JsonNode last = call("GET", this.endpoint + "/test-setup", this.key, null, 200).path("lastRequest");
 		assertThat(last.path("referencePath").stringValue()).isEqualTo("/data/reference");
@@ -299,14 +291,9 @@ class AttackTests {
 
 	@Test
 	void refusesUnsafeSettings() throws Exception {
-		call("PUT", this.endpoint + "/check", this.key, Map.of("url", this.shop.url("/credits")), 409);
 		call("POST", this.endpoint + "/attack-runs", this.key, request(), 409);
 		verify();
 		call("POST", this.endpoint + "/attack-runs", this.key, request(), 409); // No signature settings yet.
-		for (String url : List.of("http://example.com/credits", "https" + this.shop.url("/credits").substring(4),
-				"http://localhost:1/credits", this.shop.url("/credits").replace("http://", "http://a@"), "/credits")) {
-			call("PUT", this.endpoint + "/check", this.key, Map.of("url", url), 400);
-		}
 		var live = new HashMap<>(SCHEME);
 		live.put("secret", "sk_live_0123456789");
 		assertThat(call("PUT", this.endpoint + "/signature", this.key, live, 400).path("detail").stringValue())
@@ -325,14 +312,13 @@ class AttackTests {
 
 	@Test
 	void usersCannotTouchEachOthersTests() throws Exception {
-		setUp(true);
+		setUp();
 		JsonNode report = attack(request());
 		String eve = this.keys.create(newUser(), "test").key();
 		call("GET", "/api/attack-runs/" + report.path("id").stringValue(), eve, null, 404);
 		call("GET", this.endpoint + "/test-setup", eve, null, 404);
 		call("GET", this.endpoint + "/attack-runs", eve, null, 404);
 		call("PUT", this.endpoint + "/signature", eve, SCHEME, 404);
-		call("PUT", this.endpoint + "/check", eve, Map.of("url", this.shop.url("/credits")), 404);
 		call("POST", this.endpoint + "/attack-runs", eve, request(), 404);
 		call("GET", "/api/signature-presets", null, null, 401);
 		assertThat(call("GET", "/api/signature-presets", eve, null, 200).size()).isPositive();
@@ -344,29 +330,18 @@ class AttackTests {
 				"earlierEvent", Map.of("body", PENDING));
 	}
 
-	private void setUp(boolean withCheck) throws Exception {
+	private void setUp() throws Exception {
 		verify();
 		this.shop.secret = call("PUT", this.endpoint + "/signature", this.key, SCHEME, 200).path("secret").stringValue();
-		if (withCheck) {
-			JsonNode saved = saveCheck();
-			assertThat(saved.path("problem").stringValue()).as("the shop has no secret yet").contains("401");
-			this.shop.checkSecret = saved.path("secret").stringValue();
-			assertThat(saveCheck().path("problem").isNull()).isTrue();
-		}
 	}
 
-	private List<Boolean> endpointFlags() throws Exception {
-		JsonNode mine = call("GET", "/api/endpoints", this.key, null, 200).path(0);
-		return List.of(mine.path("signatureSaved").booleanValue(), mine.path("checkSaved").booleanValue());
+	private boolean signatureSaved() throws Exception {
+		return call("GET", "/api/endpoints", this.key, null, 200).path(0).path("signatureSaved").booleanValue();
 	}
 
 	private void verify() throws Exception {
 		this.shop.verificationCode = code(this.key);
 		call("POST", this.endpoint + "/verify", this.key, null, 200);
-	}
-
-	private JsonNode saveCheck() throws Exception {
-		return call("PUT", this.endpoint + "/check", this.key, Map.of("url", this.shop.url("/credits")), 200);
 	}
 
 	private JsonNode attack(Map<String, Object> request) throws Exception {

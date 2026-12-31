@@ -30,7 +30,7 @@ class Shop implements AutoCloseable {
 	enum Bug {
 
 		REJECTS_EVERYTHING, NO_SIGNATURE_CHECK, ACCEPTS_MISSING_SIGNATURE, NO_MEMORY, LOOKS_UP_THEN_CREDITS,
-		REJECTS_OLD_EVENTS, PENDING_UNDOES_PAYMENT, CHECK_ALWAYS_SAYS_ONE
+		REJECTS_OLD_EVENTS, PENDING_UNDOES_PAYMENT
 
 	}
 
@@ -38,14 +38,9 @@ class Shop implements AutoCloseable {
 
 	final List<JsonNode> received = new CopyOnWriteArrayList<>();
 
-	/** Credits given after the reply, as a handler with a background queue does. */
-	volatile Duration creditDelay = Duration.ZERO;
-
 	volatile String verificationCode = "";
 
 	volatile String secret = "not set yet";
-
-	volatile String checkSecret = "not set yet";
 
 	private final Map<String, Integer> credits = new ConcurrentHashMap<>();
 
@@ -57,7 +52,6 @@ class Shop implements AutoCloseable {
 		this.server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
 		this.server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
 		this.server.createContext("/hook", this::webhook);
-		this.server.createContext("/credits", this::credits);
 		this.server.createContext("/.well-known/webhook-reliability.txt",
 				exchange -> reply(exchange, 200, this.verificationCode));
 		this.server.start();
@@ -89,15 +83,8 @@ class Shop implements AutoCloseable {
 			reply(exchange, 400, "too old");
 			return;
 		}
-		if (this.creditDelay.isZero()) {
-			apply(event, reference);
-			reply(exchange, 200, "ok");
-		}
-		else {
-			reply(exchange, 200, "ok");
-			pause(this.creditDelay);
-			apply(event, reference);
-		}
+		apply(event, reference);
+		reply(exchange, 200, "ok");
 	}
 
 	private void apply(JsonNode event, String reference) {
@@ -120,16 +107,8 @@ class Shop implements AutoCloseable {
 		}
 	}
 
-	private void credits(HttpExchange exchange) throws IOException {
-		String reference = exchange.getRequestURI().getQuery().replaceFirst("^reference=", "");
-		String[] parts = exchange.getRequestHeaders().getFirst("Webhook-Check-Signature").split(",v1=");
-		String expected = hmac(this.checkSecret, (parts[0].substring(2) + "." + reference).getBytes(UTF_8));
-		if (!parts[1].equals(expected)) {
-			reply(exchange, 401, "");
-			return;
-		}
-		int count = this.bugs.contains(Bug.CHECK_ALWAYS_SAYS_ONE) ? 1 : this.credits.getOrDefault(reference, 0);
-		reply(exchange, 200, "{\"reference\":\"" + reference + "\",\"credits\":" + count + "}");
+	int credited(String reference) {
+		return this.credits.getOrDefault(reference, 0);
 	}
 
 	/** Expects t=TIME,v1=HMAC of "TIME.BODY". */

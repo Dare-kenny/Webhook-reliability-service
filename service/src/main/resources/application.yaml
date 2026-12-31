@@ -81,8 +81,6 @@ webhooks:
       web-url: https://github.com
       api-url: https://api.github.com
   attacks:
-    # Many handlers reply first and credit later, so each test watches this long.
-    credit-wait: 10s
     runs-per-day: 20
   delivery:
     concurrency: 20

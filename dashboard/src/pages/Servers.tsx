@@ -9,13 +9,13 @@ function HowTo() {
       <h2>How to find bugs in your webhook code</h2>
       <ol className="how-to">
         <li>Add your server's address, and click Run the tests.</li>
-        <li>Prove the server is yours. We give you a code to put on it.</li>
+        <li>Prove the server is yours. We show you the easiest way.</li>
         <li>
           Copy the webhook address we give you, and paste it into your payment provider's test dashboard. Then make a test
           payment.
         </li>
         <li>Tell us how your provider signs webhooks.</li>
-        <li>Run the tests, then look at your logs and bugs.</li>
+        <li>Run the tests, then read the report. It tells you which payments to look up on your server.</li>
       </ol>
     </section>
   );

@@ -43,25 +43,22 @@ class AttackRunner {
 
 	private final Ownership ownership;
 
-	private final CreditCheck credits;
-
 	private final AttackRuns runs;
 
 	private final Metrics metrics;
 
-	AttackRunner(SafeHttpClient http, Ownership ownership, CreditCheck credits, AttackRuns runs,
+	AttackRunner(SafeHttpClient http, Ownership ownership, AttackRuns runs,
 			Metrics metrics) {
 		this.http = http;
 		this.ownership = ownership;
-		this.credits = credits;
 		this.runs = runs;
 		this.metrics = metrics;
 		metrics.countTests(Outcome.class);
 	}
 
-	/** {@code check} and {@code earlier} may be null. */
+	/** {@code earlier} may be null. */
 	record Job(UUID runId, URI target, ProofMethod proof, String verificationCode,
-			AttackSettings.Signing signing, CreditCheck.Target check, SampleWebhook event, SampleWebhook earlier, int creditsAfterBoth) {
+			AttackSettings.Signing signing, SampleWebhook event, SampleWebhook earlier, int creditsAfterBoth) {
 	}
 
 	private interface Attack {
@@ -73,10 +70,10 @@ class AttackRunner {
 	private record Named(String name, Attack attack) {
 	}
 
-	private record Verdict(Outcome outcome, String reason, Integer expected, Integer found, List<Request> requests) {
+	private record Verdict(Outcome outcome, String reason, Integer expected, List<Request> requests) {
 
 		static Verdict skipped(String reason) {
-			return new Verdict(Outcome.SKIPPED, reason, null, null, List.of());
+			return new Verdict(Outcome.SKIPPED, reason, null, List.of());
 		}
 
 	}
@@ -107,9 +104,6 @@ class AttackRunner {
 	private String runAll(Job job) throws InterruptedException {
 		// Checked again for every run, because a domain can change hands after it was verified.
 		Optional<String> problem = this.ownership.findProblem(job.proof(), job.target(), job.verificationCode());
-		if (problem.isEmpty() && job.check() != null) {
-			problem = this.credits.findProblem(job.check());
-		}
 		if (problem.isPresent()) {
 			return problem.get();
 		}
@@ -119,27 +113,29 @@ class AttackRunner {
 			Verdict verdict = stopped ? Verdict.skipped("The normal webhook failed, so this result would mean nothing")
 					: attack.attack().run(job);
 			this.runs.save(job.runId(), i + 1, new Result(attack.name(), verdict.outcome(), verdict.reason(),
-					verdict.expected(), verdict.found(), verdict.requests()));
+					verdict.expected(), verdict.requests()));
 			this.metrics.tested(verdict.outcome());
 			stopped |= i == 0 && verdict.outcome() == Outcome.FAILED;
 		}
 		return stopped ? "The normal webhook failed. Fix that first" : null;
 	}
 
-	private Verdict normal(Job job) throws InterruptedException {
+	private Verdict normal(Job job) {
 		String reference = TestReference.next();
 		Request request = send(job, reference, signed(job, job.event(), job.event().fresh(reference)));
 		if (!accepted(request)) {
 			return notAccepted(request, "Check that your test server uses the secret from the signature settings");
 		}
-		return judge(job, reference, List.of(request), 1, "Even one webhook is credited more than once");
+		return checkYourself(reference, 1, List.of(request), "",
+				"Find what credits the same webhook more than once");
 	}
 
-	private Verdict duplicateInTurn(Job job) throws InterruptedException {
+	private Verdict duplicateInTurn(Job job) {
 		String reference = TestReference.next();
 		Webhook webhook = signed(job, job.event(), job.event().fresh(reference));
 		List<Request> requests = List.of(send(job, reference, webhook), send(job, reference, webhook));
-		return judge(job, reference, requests, 1, "Save which payments were credited, and skip the ones already done");
+		return checkYourself(reference, 1, requests, "",
+				"Save which payments were credited, and skip the ones already done");
 	}
 
 	private Verdict duplicateAtOnce(Job job) throws InterruptedException {
@@ -164,11 +160,11 @@ class AttackRunner {
 		catch (ExecutionException ex) {
 			throw new IllegalStateException(ex.getCause());
 		}
-		return judge(job, reference, requests, 1,
+		return checkYourself(reference, 1, requests, "",
 				"Checking first and crediting second is not enough. Make the reference unique in your database");
 	}
 
-	private Verdict forgedWrongSecret(Job job) throws InterruptedException {
+	private Verdict forgedWrongSecret(Job job) {
 		if (unsigned(job)) {
 			return Verdict.skipped("The signature settings say that your provider does not sign webhooks");
 		}
@@ -178,7 +174,7 @@ class AttackRunner {
 				"Compare the signature with one computed from your own secret");
 	}
 
-	private Verdict forgedNoSignature(Job job) throws InterruptedException {
+	private Verdict forgedNoSignature(Job job) {
 		if (unsigned(job)) {
 			return Verdict.skipped("The signature settings say that your provider does not sign webhooks");
 		}
@@ -188,7 +184,7 @@ class AttackRunner {
 		return forged(job, reference, webhook, "Reject a webhook when the signature header is missing");
 	}
 
-	private Verdict forgedChangedBody(Job job) throws InterruptedException {
+	private Verdict forgedChangedBody(Job job) {
 		if (job.signing().scheme().method() != SignatureScheme.Method.HMAC) {
 			return Verdict.skipped("Only an HMAC signature covers the body. "
 					+ "With other methods a changed body cannot be noticed");
@@ -203,7 +199,7 @@ class AttackRunner {
 		return forged(job, reference, webhook, "Compute the signature from the exact bytes that arrived");
 	}
 
-	private Verdict late(Job job) throws InterruptedException {
+	private Verdict late(Job job) {
 		String reference = TestReference.next();
 		Optional<byte[]> body = job.event().dated(reference, LATE_BY);
 		if (body.isEmpty()) {
@@ -214,10 +210,11 @@ class AttackRunner {
 		if (!accepted(request)) {
 			return notAccepted(request, "Providers retry for days, so an old event can still be a real payment");
 		}
-		return judge(job, reference, List.of(request), 1, "A late webhook must be credited once, like any other");
+		return checkYourself(reference, 1, List.of(request), "",
+				"A late webhook must be credited once, like any other");
 	}
 
-	private Verdict wrongOrder(Job job) throws InterruptedException {
+	private Verdict wrongOrder(Job job) {
 		if (job.earlier() == null) {
 			return Verdict.skipped("To run this test, add the webhook that should have come first (earlierEvent)");
 		}
@@ -225,49 +222,30 @@ class AttackRunner {
 		List<Request> requests = List.of(
 				send(job, reference, signed(job, job.event(), job.event().fresh(reference))),
 				send(job, reference, signed(job, job.earlier(), job.earlier().fresh(reference))));
-		return judge(job, reference, requests, job.creditsAfterBoth(),
+		return checkYourself(reference, job.creditsAfterBoth(), requests, "",
 				"Do not let an earlier event undo or repeat what a later one did");
 	}
 
-	private Verdict forged(Job job, String reference, Webhook webhook, String hint) throws InterruptedException {
+	private Verdict forged(Job job, String reference, Webhook webhook, String hint) {
 		Request request = send(job, reference, webhook);
-		if (job.check() != null) {
-			return judge(job, reference, List.of(request), 0, hint);
-		}
 		Integer status = request.statusCode();
 		if (status != null && status >= 400 && status < 500) {
-			return new Verdict(Outcome.PASSED, "Rejected with " + status, 0, null, List.of(request));
+			return new Verdict(Outcome.PASSED, "Rejected with " + status, 0, List.of(request));
 		}
 		// Some handlers answer 200 and ignore it, so this alone does not prove a mistake.
-		return checkYourself(reference, 0, List.of(request), describe(request) + " to a forged webhook. ");
+		return checkYourself(reference, 0, List.of(request), describe(request) + " to a forged webhook. ", hint);
 	}
 
-	/** Decides by the number of credits, which is what matters, and not by the replies. */
-	private Verdict judge(Job job, String reference, List<Request> requests, int expected, String hint)
-			throws InterruptedException {
-		if (job.check() == null) {
-			return checkYourself(reference, expected, requests, "");
-		}
-		CreditCheck.Reading reading = this.credits.watch(job.check(), reference, expected);
-		if (reading.problem() != null) {
-			return checkYourself(reference, expected, requests, reading.problem() + ". ");
-		}
-		int found = reading.credits();
-		if (found == expected) {
-			return new Verdict(Outcome.PASSED, "Credited " + times(found) + ", as expected", expected, found, requests);
-		}
-		String reason = "Credited " + times(found) + ", expected " + times(expected) + ". ";
-		reason += (found > expected) ? hint : "A payment was lost, or took too long to be credited";
-		return new Verdict(Outcome.FAILED, reason, expected, found, requests);
-	}
-
-	private static Verdict checkYourself(String reference, int expected, List<Request> requests, String why) {
-		return new Verdict(Outcome.CHECK_YOURSELF, why + "Look up " + reference + " on your server. It should be credited "
-				+ times(expected), expected, null, requests);
+	/** Only the developer's server knows how often it credited a payment, and a reply does not say. So this names
+	 * the payment to look up, and what to fix if the number is wrong. */
+	private static Verdict checkYourself(String reference, int expected, List<Request> requests, String why,
+			String hint) {
+		return new Verdict(Outcome.CHECK_YOURSELF, why + "Look up " + reference + " on your server. It should "
+				+ (expected == 0 ? "not be credited" : "be credited " + times(expected)) + ". If that is wrong: " + hint, expected, requests);
 	}
 
 	private static Verdict notAccepted(Request request, String hint) {
-		return new Verdict(Outcome.FAILED, describe(request) + " to a correct webhook. " + hint, 1, null,
+		return new Verdict(Outcome.FAILED, describe(request) + " to a correct webhook. " + hint, 1,
 				List.of(request));
 	}
 

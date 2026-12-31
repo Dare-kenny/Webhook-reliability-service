@@ -1,6 +1,5 @@
 package io.github.darekenny.webhook_reliability_service.attack;
 
-import java.time.Duration;
 import java.util.Base64;
 
 import io.github.darekenny.webhook_reliability_service.config.WebhookProperties;
@@ -33,7 +32,7 @@ class SecretBoxTests {
 		byte[] key = new byte[32];
 		java.util.Arrays.fill(key, (byte) fill);
 		return new SecretBox(new WebhookProperties("unused", "unused", Base64.getEncoder().encodeToString(key), "unused", null,
-				new WebhookProperties.Attacks(Duration.ZERO, 1), null));
+				new WebhookProperties.Attacks(1), null));
 	}
 
 }

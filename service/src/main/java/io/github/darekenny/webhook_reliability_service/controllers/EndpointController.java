@@ -30,7 +30,6 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import static io.github.darekenny.webhook_reliability_service.jooq.Tables.ATTACK_RUNS;
-import static io.github.darekenny.webhook_reliability_service.jooq.Tables.CHECK_SETTINGS;
 import static io.github.darekenny.webhook_reliability_service.jooq.Tables.ENDPOINTS;
 import static io.github.darekenny.webhook_reliability_service.jooq.Tables.SIGNATURE_SETTINGS;
 import static io.github.darekenny.webhook_reliability_service.jooq.Tables.USERS;
@@ -46,10 +45,7 @@ class EndpointController {
 			ENDPOINTS.TARGET_URL, ENDPOINTS.VERIFIED_AT, ENDPOINTS.CREATED_AT,
 			DSL.field(DSL.exists(DSL.selectOne()
 				.from(SIGNATURE_SETTINGS)
-				.where(SIGNATURE_SETTINGS.ENDPOINT_ID.eq(ENDPOINTS.ID)))),
-			DSL.field(DSL.exists(DSL.selectOne()
-				.from(CHECK_SETTINGS)
-				.where(CHECK_SETTINGS.ENDPOINT_ID.eq(ENDPOINTS.ID)))), ENDPOINTS.PROOF_METHOD);
+				.where(SIGNATURE_SETTINGS.ENDPOINT_ID.eq(ENDPOINTS.ID)))), ENDPOINTS.PROOF_METHOD);
 
 	private final DSLContext db;
 
@@ -70,20 +66,20 @@ class EndpointController {
 	}
 
 	private record Saved(UUID id, String name, String ingestKey, String targetUrl, OffsetDateTime verifiedAt,
-			OffsetDateTime createdAt, boolean signatureSaved, boolean checkSaved, String proofMethod) {
+			OffsetDateTime createdAt, boolean signatureSaved, String proofMethod) {
 	}
 
-	/** The two "saved" fields say which parts of the attack test setup are done. {@code proofs} are the ways to
-	 * verify it, easiest first, and {@code proofRanOut} means that tests need a new one. */
+	/** {@code proofs} are the ways to verify it, easiest first. {@code proofRanOut} means that tests need a new
+	 * one. */
 	record Endpoint(UUID id, String name, String ingestKey, String targetUrl, OffsetDateTime verifiedAt,
-			OffsetDateTime createdAt, boolean signatureSaved, boolean checkSaved, List<ProofMethod> proofs,
+			OffsetDateTime createdAt, boolean signatureSaved, List<ProofMethod> proofs,
 			boolean proofRanOut) {
 	}
 
 	private Endpoint view(Record row) {
 		Saved one = row.into(Saved.class);
 		return new Endpoint(one.id(), one.name(), one.ingestKey(), one.targetUrl(), one.verifiedAt(), one.createdAt(),
-				one.signatureSaved(), one.checkSaved(), this.ownership.options(URI.create(one.targetUrl())),
+				one.signatureSaved(), this.ownership.options(URI.create(one.targetUrl())),
 				Ownership.ranOut(ProofMethod.valueOf(one.proofMethod()), one.verifiedAt()));
 	}
 

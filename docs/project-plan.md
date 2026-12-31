@@ -18,17 +18,11 @@ Hookdeck and Svix already cover catching and delivering, and both have free tier
 
 The service only sees the handler's reply, such as `200 OK`. It cannot see whether a customer was credited twice, because that happens in the developer's database.
 
-To check this, the developer adds a small test-only address (a check endpoint) to their server. After an attack, the service asks it how many times a payment was credited:
+So the report passes or fails only what the reply can prove, such as a fake webhook that was refused. For the
+rest it gives the developer a payment reference to look up, and says how many times it should be credited.
 
-```
-GET /webhook-test/credits?reference=test_123
-
-{ "reference": "test_123", "credits": 1 }
-```
-
-- **One credit** after a duplicate webhook is a pass. Two or more is a fail.
-- **No check endpoint** means the report judges replies only and marks the duplicate test "Check this yourself".
-- **Safety:** the endpoint runs on test servers only, accepts only requests signed by the service, and returns no customer details.
+An earlier version asked the developer to add a small page that counted credits. It was removed so that nobody has
+to change their code: see [decision 24](design-decisions.md#24-tests-are-judged-by-replies-and-the-developer-checks-the-money).
 
 ## What it proves
 
@@ -84,7 +78,7 @@ Higher load can be shown with k6 on a laptop.
 
 1. Receive, store, deliver and retry events for one provider.
 2. Add accounts, tenant isolation and URL ownership checks.
-3. Add the attack tests, support for the check endpoint, and the report.
+3. Add the attack tests and the report.
 4. Add the dashboard, monitoring and load tests, then launch publicly.
 
 Stage 1 can go on a CV as "In progress". The goal after launch is 10 developers using it.
@@ -94,4 +88,3 @@ Stage 1 can go on a CV as "In progress". The goal after launch is 10 developers 
 - [ ] Project and repo name
 - [ ] Branch name for the first version
 - [ ] Which payment provider to support first
-- [ ] Final format of the check endpoint (settle before stage 3)

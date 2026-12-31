@@ -36,7 +36,7 @@ public record WebhookProperties(
 		}
 	}
 
-	public record Attacks(@NotNull Duration creditWait, @Min(1) int runsPerDay) {
+	public record Attacks(@Min(1) int runsPerDay) {
 	}
 
 	public record Delivery(

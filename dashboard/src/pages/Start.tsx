@@ -21,7 +21,7 @@ export function Start() {
         <h1>What does your code do when the same payment webhook arrives five times?</h1>
         <p>
           A webhook is a message that tells your server someone paid. It can arrive twice, late or in the wrong order, and it
-          can be fake. This free service sends all of these to your test server, then shows you the bugs in your code.
+          can be fake. This free service sends all of these to your test server, then shows what it answered and which payments to check.
         </p>
         {params.has("error") ? <Problem error="GitHub sign-in did not finish. Try again." /> : null}
         <a className="button" href="/oauth2/authorization/github">

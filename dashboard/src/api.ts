@@ -22,7 +22,6 @@ export interface Server {
   verifiedAt: string | null;
   createdAt: string;
   signatureSaved: boolean;
-  checkSaved: boolean;
   /** The ones that can work for this server, easiest first. */
   proofs: Proof[];
   /** The tests need a new proof. Webhooks still arrive. */
@@ -99,7 +98,6 @@ export interface RunRequest {
 
 export interface TestSetup {
   signature: Signature | null;
-  checkUrl: string | null;
   lastRequest: RunRequest | null;
 }
 

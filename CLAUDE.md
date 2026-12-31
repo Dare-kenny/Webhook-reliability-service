@@ -37,7 +37,7 @@ Update this section as work moves forward.
   Committed to Foundation. Not deployed yet.
 - Built: stage 2 (accounts, tenant isolation, URL ownership, per-user limits), on
   creating-User-Accounts. Committed, not deployed. Uses GitHub sign-in with API keys, as approved.
-- Built: stage 3 (attack tests for any provider, check endpoint, report), on attack-tests.
+- Built: stage 3 (attack tests for any provider, report), on attack-tests.
   Committed, not deployed. Needs SECRETS_KEY and INGEST_KEY_SECRET in the environment.
 - In progress: stage 4 (dashboard, monitoring, load tests, launch), on dashboard-implementation, as
   approved in docs/stage-4-plan.md. Step 1 (API gaps) is committed. Step 2 (dashboard,
@@ -48,6 +48,8 @@ Update this section as work moves forward.
   Worker needs its two secrets and a new deploy (docs/launch.md step 7), then a full online test (step 8).
 - Built: proof of a server with GitHub or DNS, without code changes (decision 48), on dashboard-implementation.
   The owner must register a GitHub App before the GitHub way appears online (docs/launch.md).
+- Never ask developers to change their code to use the service. The page that counted credits was removed for
+  this reason (decision 24). Code stays only as the last way to prove a server.
 - Dashboard look, from the owner: React, one solid colour, no gradients, no purple, no matching cards,
   no italics.
 - The service must work with any payment provider. Attack tests use signature settings chosen by the

@@ -179,22 +179,27 @@ to another row makes it unreadable.
 
 **Cost:** losing `SECRETS_KEY` makes every saved secret useless, and there is no key rotation yet.
 
-## 24. Tests are judged by credits, not replies
+## 24. Tests are judged by replies, and the developer checks the money
 
-A `200` does not prove that a customer was credited once, and some handlers answer `200` to a forged
-webhook and ignore it. Only the developer's server knows, so it reports the number of credits through a
-small signed address. Without that address the report says "Check this yourself" and does not guess.
+A `200` does not prove that a customer was credited once, and some handlers answer `200` to a forged webhook and
+ignore it. Only the developer's server knows. An earlier version asked it, through a small page that the
+developer had to add. That was removed, because a code change can need meetings and approvals (see 48), and
+people would not use a service that asks for one.
 
-Each test watches for the full 10 seconds, because many handlers credit after replying and a second
-credit can arrive late. Before a run, the service asks about a payment that does not exist. An answer
-other than 0 stops the run, because the results could not be trusted.
+So the report only claims what a reply can show:
 
-**Cost:** a run takes up to about 80 seconds, and a handler slower than 10 seconds fails wrongly.
+- **Failed:** a correct webhook was refused, or got no answer.
+- **Passed:** a forged webhook was refused.
+- **Check yourself:** everything else. The report names the payment to look up, how many times it should be
+  credited, and what to fix if that is wrong.
+
+**Cost:** the service no longer finds a double credit by itself. The developer sees it when they look up the
+payment. If the service guessed instead, a wrong "passed" could hide the most expensive bug.
 
 ## 25. The normal webhook is tested first
 
-A handler that rejects everything would pass every forged test. If a correct webhook is not accepted
-and credited, the run stops and the other tests are skipped.
+A handler that rejects everything would pass every forged test. If a correct webhook is not accepted,
+the run stops and the other tests are skipped.
 
 ## 26. Each test has its own payment reference
 
@@ -220,7 +225,7 @@ look-then-act race that the attack tests look for in other people's handlers.
 ## 29. Ownership is checked again before every run
 
 Attack tests do more harm than deliveries if they reach a stranger, and a domain can change hands
-after it was verified. The check address must also be on the server that was verified.
+after it was verified.
 
 ## 30. Browser sign-ins are kept in Postgres
 

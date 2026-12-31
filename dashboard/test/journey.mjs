@@ -219,14 +219,8 @@ try {
   await click("Save signature settings");
   const signingSecret = await page.locator(".new-secret code").textContent();
   await look("signature-secret");
-  await click("Save and get a secret");
-  await page.locator(".new-secret code").nth(1).waitFor();
-  const checkSecret = await page.locator(".new-secret code").nth(1).textContent();
   const setShop = (buggy) =>
-    fetch(`${SHOP}/setup`, { method: "POST", body: JSON.stringify({ signingSecret, checkSecret, buggy }) });
-  await setShop(true);
-  await click("Save and check");
-  await sees("Your server gave a correct answer");
+    fetch(`${SHOP}/setup`, { method: "POST", body: JSON.stringify({ signingSecret, buggy }) });
   await page.reload();
   await sees("Keep the saved one");
   assert.ok(!(await page.content()).includes(signingSecret), "a secret was shown twice");
@@ -239,20 +233,39 @@ try {
   await page.getByLabel("Webhook that should come first").selectOption({ index: 3 });
   await page.getByLabel("This is a test server").check();
   await look("tests");
+  // The shop does not have the secret yet, so it refuses even the normal webhook.
+  let unfinished = true;
+  await page.route("**/api/attack-runs/*", async (route) => {
+    const response = await route.fetch();
+    const report = await response.json();
+    // The tests are too quick to look at, so the page first sees a run that is still going.
+    const going = { ...report, status: "RUNNING", problem: null, finishedAt: null, results: [] };
+    await route.fulfill({ response, json: unfinished ? going : report });
+  });
   await click("Run the tests");
   await sees("Running now");
   await look("report-running");
-  await sees("Your server got 4 tests wrong", 60_000);
+  unfinished = false;
+  await sees("Stopped early. The normal webhook failed.", 60_000);
+  await sees("Your server got 1 test wrong");
+  await look("report-stopped");
+
+  await setShop(true);
+  await follow("Run the tests again");
+  assert.equal(await page.getByLabel("Payment reference").inputValue(), "/data/reference"); // Filled in from last time.
+  await click("Run the tests again");
+  await sees("you need to check 8 results yourself", 60_000);
+  await sees("Your server answered 200 to a forged webhook");
   await look("report-buggy");
 
   await setShop(false);
   await follow("Run the tests again");
-  assert.equal(await page.getByLabel("Payment reference").inputValue(), "/data/reference"); // Filled in from last time.
   await click("Run the tests again");
-  await sees("Your server passed 8 tests", 60_000);
+  await sees("you need to check 5 results yourself", 60_000);
+  await sees("Rejected with 401");
   await look("report-good");
   await follow("Tests for host.docker.internal");
-  await sees("4 failed");
+  await sees("3 passed, 5 to check yourself");
   await look("past-runs");
 
   await follow("Details");

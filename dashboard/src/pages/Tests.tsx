@@ -20,8 +20,8 @@ export function Tests({ me, server }: { me: Me; server: Server }) {
       <h2>Run the tests</h2>
       <p>
         This checks if the code that receives your webhooks has a bug. We make copies of one of your webhooks and send them to
-        your server in 8 tests: some are normal, some are repeated, fake, late or in the wrong order. It takes up to 80
-        seconds.
+        your server in 8 tests: some are normal, some are repeated, fake, late or in the wrong order. It usually takes less
+        than a minute.
       </p>
       {arrived.length === 0 ? (
         <>
@@ -33,7 +33,7 @@ export function Tests({ me, server }: { me: Me; server: Server }) {
         </>
       ) : null}
       {setup.signature ? (
-        <RunForm server={server} arrived={arrived} last={setup.lastRequest} checked={server.checkSaved} />
+        <RunForm server={server} arrived={arrived} last={setup.lastRequest} />
       ) : (
         <>
           <p>Before the first run, tell us how your provider signs webhooks.</p>
@@ -184,7 +184,7 @@ function PathPicker(props: {
   );
 }
 
-function RunForm(props: { server: Server; arrived: WebhookSummary[]; last: RunRequest | null; checked: boolean }) {
+function RunForm(props: { server: Server; arrived: WebhookSummary[]; last: RunRequest | null }) {
   const { server, arrived, last } = props;
   const navigate = useNavigate();
   const { busy, error, run } = useAction();
@@ -221,12 +221,10 @@ function RunForm(props: { server: Server; arrived: WebhookSummary[]; last: RunRe
         });
       }}
     >
-      {props.checked ? null : (
-        <p className="note">
-          We cannot see how many times your server added the money, so you will have to check most results yourself. To let us
-          check, <Link to={`/servers/${server.id}/setup`}>add a check address</Link>.
-        </p>
-      )}
+      <p className="note">
+        We see what your server answers, but not how many times it added the money. So for some tests, the report gives you a
+        payment reference to look up on your server.
+      </p>
       <SamplePicker
         label="Webhook to copy"
         hint="Choose one that makes your server add money for a customer, such as a successful payment."

@@ -19,14 +19,14 @@ Use **test-mode** webhooks only.
 | --- | --- | --- | --- |
 | 1 | Sign in with GitHub and create an API key | Your own private account | Built |
 | 2 | Add your webhook handler's URL and prove you own the server | A receiving URL | Built |
-| 3 | Put the receiving URL in your provider's test dashboard | Test webhooks now go through the service | Built, needs the hosted version |
+| 3 | Put the receiving URL in your provider's test dashboard | Test webhooks now go through the service | Built |
 | 4 | Make a test payment | The webhook reaches your handler, with retries if it fails | Built |
 | 5 | Look at the event's history | Every attempt and what your server replied | Built |
 | 6 | Fix your code and replay the event | The same webhook again, without another payment | Built |
-| 7 | Run the attack tests | A pass/fail report on your handler | Built |
+| 7 | Run the attack tests | A report on what your handler refused, and which payments to look up | Built |
 
-The service is not hosted yet, so for now you run it on your own machine. Everything can be done in the
-dashboard or with the API.
+The service is online at https://webhook-reliability-service.onrender.com. You can also run it on your own machine.
+Everything can be done in the dashboard or with the API.
 
 ## In the dashboard
 
@@ -42,10 +42,9 @@ GitHub. You do not need an API key.
 3. **Copy the webhook address** it gives you. On the hosted version, paste it into your provider's test
    dashboard and make a test payment. On your own machine, send a webhook yourself, as in
    [step 4](#4-send-a-test-webhook) below.
-4. **Test setup** asks how your provider signs webhooks, and where to ask how many times a payment was
-   credited. Each gives you a secret for your test server, shown once.
-5. **Tests and bugs** sends the difficult webhooks, then shows what your code got wrong. After fixing it, run
-   them again: your choices are filled in from last time.
+4. **Test setup** asks how your provider signs webhooks, and gives you a secret for your test server, shown once.
+5. **Tests and bugs** sends the difficult webhooks, then shows what your server answered and which
+   payments to look up. After fixing your code, run them again: your choices are filled in from last time.
 6. **Logs** lists what arrived. Open one to see its content, every try and what your server answered.
    **Send again** delivers it once more.
 
@@ -163,10 +162,11 @@ database. If the customer was credited twice, your handler has a bug.
 ## Run the attack tests
 
 These send your handler duplicates, forged signatures, late events and events in the wrong order, and
-tell you what it got wrong. **Use a test server with a test database.** The tests create fake payments.
+tell you what it refused and which payments to look up. **Use a test server with a test database.** The tests create fake payments.
 
 To see them work first, use the example shop in place of your own server. Stop `handler.mjs`, then run
-`node examples/shop.mjs YOUR_VERIFICATION_CODE`.
+`node examples/shop.mjs YOUR_VERIFICATION_CODE`. Once you have the secret from the next step, stop the shop and
+start it again with the secret at the end.
 
 ### 1. Say how your provider signs webhooks
 
@@ -197,37 +197,7 @@ It is shown once.
 `GET /api/signature-presets` lists ready-made settings for some providers. Compare a preset with your
 provider's documentation before you rely on it.
 
-### 2. Let the service count credits (recommended)
-
-Add an address to your test server that says how many times a payment was credited:
-
-```
-GET /webhook-test/credits?reference=wrs_test_ab12
-Webhook-Check-Signature: t=1766700000,v1=<HMAC SHA-256 of "1766700000.wrs_test_ab12", in hex>
-
-200 { "reference": "wrs_test_ab12", "credits": 1 }
-```
-
-- Answer `0` for a reference you do not know.
-- Count the actual credits in your database, such as ledger rows. Do not just look for a paid flag,
-  because that would hide a double credit.
-- Check the signature with the secret from the next command, so nobody else can use the address.
-
-```sh
-curl -X PUT localhost:8080/api/endpoints/ENDPOINT_ID/check \
-  -H "Authorization: Bearer YOUR_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"url":"http://host.docker.internal:3000/webhook-test/credits"}'
-```
-
-The first reply has the `secret`, and normally a `problem`, because your server does not have that secret
-yet. Add it to your server, restart, and send the same command again. A `problem` of `null` means it works.
-For the example shop: `node examples/shop.mjs YOUR_VERIFICATION_CODE SIGNING_SECRET CHECK_SECRET`.
-
-Without this address the service sees only your server's replies, so most tests will say
-"Check this yourself".
-
-### 3. Start a run
+### 2. Start a run
 
 Give it a real test webhook from your provider, and say where the important fields are:
 
@@ -253,20 +223,20 @@ curl localhost:8080/api/endpoints/ENDPOINT_ID/attack-runs \
 | `amountPath` | Needed for the changed body test |
 | `datePath` | Needed for the late test |
 | `earlierEvent` | Needed for the wrong order test: the event that should have come first |
-| `creditsAfterBoth` | Credits expected after both events. 1 unless you change it |
+| `creditsAfterBoth` | Credits you expect after both events, for the report to mention. 1 unless you change it |
 
 Each test uses a new reference that starts with `wrs_test_`. Your test server must credit these even
 though it did not create them. If it only credits orders it knows, allow this prefix on the test server.
 
-### 4. Read the report
+### 3. Read the report
 
 ```sh
 curl localhost:8080/api/attack-runs/RUN_ID -H "Authorization: Bearer YOUR_KEY"
 ```
 
-It takes up to about 80 seconds. Results appear as each test ends.
+It usually takes less than a minute. Results appear as each test ends.
 
-| Test | Passes when |
+| Test | What should happen |
 | --- | --- |
 | `NORMAL` | Your server replies `2xx` and credits once. If this fails, the rest are skipped |
 | `DUPLICATE_IN_TURN` | The same webhook twice is credited once |
@@ -277,5 +247,7 @@ It takes up to about 80 seconds. Results appear as each test ends.
 | `LATE` | An event dated 24 hours ago gets a `2xx` and is credited once |
 | `WRONG_ORDER` | The later event arrives first, and the credits still end up right |
 
-Each result is `PASSED`, `FAILED`, `CHECK_YOURSELF` or `SKIPPED`, with a reason. To see failures, start
-the example shop with `--buggy` at the end of the command.
+Each result is `PASSED`, `FAILED`, `CHECK_YOURSELF` or `SKIPPED`, with a reason. The service sees
+your server's replies, not its database. So `CHECK_YOURSELF` gives you a payment reference to look up, and says how
+many times it should be credited. The example shop prints each credit in its terminal. Add `--buggy` at the end
+of its command to see mistakes.

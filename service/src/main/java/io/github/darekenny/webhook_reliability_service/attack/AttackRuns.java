@@ -59,7 +59,7 @@ public class AttackRuns implements SmartLifecycle {
 			OffsetDateTime finishedAt, List<Result> results) {
 	}
 
-	public record Result(String test, Outcome outcome, String reason, Integer creditsExpected, Integer creditsFound,
+	public record Result(String test, Outcome outcome, String reason, Integer creditsExpected,
 			List<Request> requests) {
 	}
 
@@ -120,7 +120,6 @@ public class AttackRuns implements SmartLifecycle {
 				.set(ATTACK_RESULTS.OUTCOME, result.outcome().name())
 				.set(ATTACK_RESULTS.REASON, result.reason())
 				.set(ATTACK_RESULTS.CREDITS_EXPECTED, result.creditsExpected())
-				.set(ATTACK_RESULTS.CREDITS_FOUND, result.creditsFound())
 				.execute();
 			for (int i = 0; i < result.requests().size(); i++) {
 				Request request = result.requests().get(i);
@@ -199,7 +198,7 @@ public class AttackRuns implements SmartLifecycle {
 			.where(ATTACK_RESULTS.RUN_ID.eq(runId))
 			.orderBy(ATTACK_RESULTS.TEST_ORDER)
 			.fetch(r -> new Result(r.getTestName(), Outcome.valueOf(r.getOutcome()), r.getReason(),
-					r.getCreditsExpected(), r.getCreditsFound(), requests.getOrDefault(r.getTestOrder(), List.of())));
+					r.getCreditsExpected(), requests.getOrDefault(r.getTestOrder(), List.of())));
 	}
 
 	private void interrupt(Condition which) {

@@ -3,8 +3,6 @@ webhooks:
   ingest-token: test-ingest-token-0123456789
   ingest-key-secret: test-ingest-key-secret-0123456789
   secrets-key: bG9jYWwtb25seS1zZWNyZXRzLWtleS0wMTIzNDU2Nzg=
-  attacks:
-    credit-wait: 500ms
   delivery:
     max-attempts: 3
     base-delay: 200ms

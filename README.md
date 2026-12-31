@@ -2,11 +2,11 @@
 
 Payment providers send webhooks to tell your server that someone paid. This service checks what your code does
 when they arrive twice, late, in the wrong order or faked. It catches your test webhooks, delivers them with
-retries, then sends the difficult ones and reports what your code got wrong.
+retries, then sends the difficult ones and reports what your server refused and which payments to look up.
 
 It works with any provider that signs with HMAC or a fixed token. Use test-mode data only.
 
-![A test report: the same webhook sent five times at once was credited five times](docs/images/report.png)
+![A test report: fake webhooks were refused, and it says which payments to look up](docs/images/report.png)
 
 - **No webhook is lost.** In [load tests](docs/load-tests.md) the service was killed twice while busy, and every
   webhook still arrived.
@@ -78,8 +78,7 @@ curl localhost:8080/api/events/EVENT_ID -H "Authorization: Bearer YOUR_KEY"
 | `POST /api/events/{id}/replay` | Delivers an event again |
 | `GET /api/signature-presets` | Lists ready-made signature settings |
 | `PUT /api/endpoints/{id}/signature` | Saves how your provider signs webhooks |
-| `PUT /api/endpoints/{id}/check` | Saves where to ask how many times a payment was credited |
-| `GET /api/endpoints/{id}/test-setup` | Shows the saved signature and check settings, without secrets |
+| `GET /api/endpoints/{id}/test-setup` | Shows the saved signature settings, without the secret |
 | `POST /api/endpoints/{id}/attack-runs` | Starts the attack tests |
 | `GET /api/endpoints/{id}/attack-runs` | Lists the latest 50 runs with their results counted |
 | `GET /api/attack-runs/{id}` | Shows progress, then the report |

@@ -183,22 +183,19 @@ Worker, the queue or the dispatcher, because a retry would change the result.
 1. The endpoint must be verified, as in step 1.
 2. `PUT /api/endpoints/{id}/signature` says how the provider signs webhooks. The service returns a random
    secret once. The developer uses it on their test server in place of the provider's.
-3. `PUT /api/endpoints/{id}/check` is optional. It says where the service can ask how many times a
-   payment was credited. This also returns a secret once.
 
 ### A run
 
 1. `POST /api/endpoints/{id}/attack-runs` gives a sample webhook, and says where its payment reference,
    amount and date are. The service saves the run and replies straight away.
-2. In the background, it checks that the developer still controls the server. It also asks the check
-   address about a payment that does not exist, which must have 0 credits.
+2. In the background, it checks that the developer still controls the server.
 3. It runs the tests one after another. For each one it puts a new reference in the sample, signs it and
    sends it.
-4. After each test, it asks for the number of credits about five times over 10 seconds, then saves the
-   result.
+4. After each test, it judges the replies and saves the result. Where a reply is not enough, the result names
+   the payment to look up.
 5. `GET /api/attack-runs/{id}` shows progress and then the full report.
 
-A run sends at most 14 webhooks and takes up to about 80 seconds. Each user can have one run at a time
+A run sends at most 14 webhooks and usually takes less than a minute. Each user can have one run at a time
 and 20 in 24 hours.
 
 | Run status | Meaning |

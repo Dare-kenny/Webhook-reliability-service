@@ -93,11 +93,10 @@ public class AttackLauncher {
 		SampleWebhook event = load(userId, request.event(), fields);
 		SampleWebhook earlier = (request.earlierEvent() == null) ? null : load(userId, request.earlierEvent(), fields);
 		int creditsAfterBoth = (request.creditsAfterBoth() == null) ? 1 : request.creditsAfterBoth();
-		var check = this.settings.check(endpointId).orElse(null);
 
 		UUID runId = this.runs.open(userId, endpointId, this.json.writeValueAsString(request));
-		var job = new AttackRunner.Job(runId, URI.create(endpoint.value1()), proof, endpoint.value3(), signing, check,
-				event, earlier, creditsAfterBoth);
+		var job = new AttackRunner.Job(runId, URI.create(endpoint.value1()), proof, endpoint.value3(), signing, event,
+				earlier, creditsAfterBoth);
 		Thread.ofVirtual().name("attack-" + runId).start(() -> this.runner.run(job));
 		return runId;
 	}

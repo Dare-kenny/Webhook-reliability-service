@@ -1,13 +1,13 @@
-// A small shop for the attack tests: node examples/shop.mjs VERIFICATION_CODE SIGNING_SECRET CHECK_SECRET
-// The secrets can also be sent later to POST /setup. Add --buggy to see the tests fail.
+// A small shop for the attack tests: node examples/shop.mjs VERIFICATION_CODE SIGNING_SECRET
+// The secret can also be sent later to POST /setup. Add --buggy for a shop with mistakes.
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 import { setTimeout as sleep } from "node:timers/promises";
 
 let buggy = process.argv.includes("--buggy");
-let [code, signingSecret, checkSecret] = process.argv.slice(2).filter((arg) => arg !== "--buggy");
+let [code, signingSecret] = process.argv.slice(2).filter((arg) => arg !== "--buggy");
 if (!code) {
-  console.error("Usage: node examples/shop.mjs VERIFICATION_CODE [SIGNING_SECRET CHECK_SECRET] [--buggy]");
+  console.error("Usage: node examples/shop.mjs VERIFICATION_CODE [SIGNING_SECRET] [--buggy]");
   process.exit(1);
 }
 
@@ -21,7 +21,10 @@ function matches(algorithm, secret, text, received) {
 }
 
 async function credit(reference) {
-  const add = () => credits.set(reference, (credits.get(reference) ?? 0) + 1);
+  const add = () => {
+    credits.set(reference, (credits.get(reference) ?? 0) + 1);
+    console.log(`${reference} credited, ${credits.get(reference)} so far`); // To compare with the report.
+  };
   if (buggy) {
     // Webhooks that arrive together all look before any of them has credited.
     if (credits.has(reference)) return;
@@ -41,16 +44,6 @@ createServer(async (request, response) => {
 
   if (url.pathname === "/.well-known/webhook-reliability.txt") {
     response.end(code);
-  } else if (url.pathname === "/webhook-test/credits") {
-    const reference = url.searchParams.get("reference") ?? "";
-    const [, time, signature] = /^t=(\d+),v1=(\w+)$/.exec(request.headers["webhook-check-signature"] ?? "") ?? [];
-    const recent = Math.abs(Date.now() / 1000 - Number(time)) < 300;
-    if (!recent || !matches("sha256", checkSecret, `${time}.${reference}`, signature)) {
-      response.writeHead(401).end();
-      return;
-    }
-    response.setHeader("Content-Type", "application/json");
-    response.end(JSON.stringify({ reference, credits: credits.get(reference) ?? 0 }));
   } else if (url.pathname === "/webhook" && request.method === "POST") {
     // The signature covers the exact bytes, so check it before parsing.
     if (!buggy && !matches("sha512", signingSecret, body, request.headers["x-provider-signature"])) {
@@ -61,8 +54,8 @@ createServer(async (request, response) => {
     if (event.event === "payment.success") await credit(event.data.reference);
     response.end("ok");
   } else if (url.pathname === "/setup" && request.method === "POST") {
-    // Only for this example. A real server must never let a request change its secrets.
-    ({ signingSecret, checkSecret, buggy = false } = JSON.parse(body));
+    // Only for this example. A real server must never let a request change its secret.
+    ({ signingSecret, buggy = false } = JSON.parse(body));
     response.end(buggy ? "The shop now has mistakes in its code" : "The shop now has good code");
   } else {
     response.writeHead(404).end();
