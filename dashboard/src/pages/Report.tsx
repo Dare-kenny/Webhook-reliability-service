@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { Link, useParams } from "react-router";
 import useSWR from "swr";
 
@@ -22,8 +23,40 @@ const OUTCOMES: Record<Outcome, string> = {
   PASSED: "Passed",
   FAILED: "Failed",
   CHECK_YOURSELF: "Check yourself",
-  SKIPPED: "Skipped",
+  SKIPPED: "Not tested",
 };
+
+function times(count: number): string {
+  return count === 0 ? "Not at all" : count === 1 ? "Once" : `${count} times`;
+}
+
+/** Whether the payment was made up by the service. Otherwise it is the developer's own. */
+function isMadeUp(result: TestResult): boolean {
+  return result.requests[0]?.reference.startsWith("wrs_test_") ?? false;
+}
+
+/** What each thing the developer may find means, because the service cannot see the money. */
+function meanings(result: TestResult): [found: string, meaning: string][] {
+  const fix = result.fix ? `${result.fix}.` : "";
+  if (result.test.startsWith("FORGED")) {
+    return [
+      ["Not at all", "We cannot be sure it is safe. Your server may have ignored the fake, or may not know our made-up payment. It should answer 401."],
+      ["Once or more", `A bug. Anyone can fake a payment. ${fix}`],
+    ];
+  }
+  const expected = result.creditsExpected ?? 1;
+  if (expected === 0) return [["Not at all", "Correct."], ["Once or more", `A bug. ${fix}`]];
+  return [
+    [times(expected), "Correct."],
+    [expected === 1 ? "Two or more times" : "More than that", `A bug. The customer got too much money. ${fix}`],
+    [
+      expected === 1 ? "Not at all" : "Less than that",
+      isMadeUp(result)
+        ? "If only this test added no money, it is a bug. If no test did, your server does not know our made-up payments, so run the tests again with the real payment ID."
+        : "Your server missed a real payment, or this kind of webhook does not add money on your server.",
+    ],
+  ];
+}
 
 function Result({ result }: { result: TestResult }) {
   const { name, sent } = TESTS[result.test] ?? { name: result.test, sent: "Webhook" };
@@ -33,7 +66,26 @@ function Result({ result }: { result: TestResult }) {
       <p className="result-outcome">
         <Mark failed={result.outcome === "FAILED"}>{OUTCOMES[result.outcome]}</Mark>
       </p>
-      <p>{result.reason}.</p>
+      <p>
+        {result.reason}.
+        {result.outcome === "CHECK_YOURSELF" && !isMadeUp(result)
+          ? " You can also compare the customer's balance with what it was before the tests."
+          : null}
+      </p>
+      {result.outcome === "CHECK_YOURSELF" && result.fix ? (
+        <dl className="meanings">
+          <dt>Money added</dt>
+          <dd>What it means</dd>
+          {meanings(result).map(([found, meaning]) => (
+            <Fragment key={found}>
+              <dt>{found}</dt>
+              <dd>{meaning}</dd>
+            </Fragment>
+          ))}
+        </dl>
+      ) : result.fix ? (
+        <p>{result.fix}.</p>
+      ) : null}
       <Timeline
         moments={result.requests.map((request, i) => {
           const start = new Date(request.sentAt).getTime();
@@ -51,10 +103,19 @@ function Result({ result }: { result: TestResult }) {
   );
 }
 
+function Links({ results }: { results: TestResult[] }) {
+  return (
+    <ul>
+      {results.map((result) => (
+        <li key={result.test}>
+          <a href={`#${result.test}`}>{TESTS[result.test]?.name ?? result.test}</a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Summary({ report }: { report: Report }) {
-  const of = (outcome: Outcome) => report.results.filter((result) => result.outcome === outcome);
-  const failed = of("FAILED");
-  const unsure = of("CHECK_YOURSELF").length;
   if (report.status === "RUNNING") {
     return (
       <p className="lead" role="status">
@@ -62,30 +123,74 @@ function Summary({ report }: { report: Report }) {
       </p>
     );
   }
+  const of = (outcome: Outcome) => report.results.filter((result) => result.outcome === outcome);
+  const failed = of("FAILED");
+  const refused = of("PASSED").length;
+  const fakes = of("CHECK_YOURSELF").filter((result) => result.test.startsWith("FORGED"));
+  const unsure = of("CHECK_YOURSELF").filter((result) => !result.test.startsWith("FORGED"));
   return (
     <div role="status">
       {report.problem ? <p className="lead">Stopped early. {report.problem}.</p> : null}
-      {failed.length > 0 ? (
-        <>
-          <p className="lead">Your server got {count(failed.length, "test")} wrong:</p>
-          <ul>
-            {failed.map((result) => (
-              <li key={result.test}>
-                <a href={`#${result.test}`}>{TESTS[result.test]?.name ?? result.test}</a>
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
-      {!report.problem && failed.length === 0 ? (
-        <p className="lead">
-          {unsure > 0
-            ? `Nothing failed, but you need to check ${count(unsure, "result")} yourself. The report says what to look for.`
-            : `Your server passed ${count(of("PASSED").length, "test")}.`}
-        </p>
-      ) : null}
-      {of("SKIPPED").length > 0 && !report.problem ? <p>{count(of("SKIPPED").length, "test")} skipped.</p> : null}
+      {report.problem || failed.length + fakes.length > 0 ? null : (
+        <p className="lead">We found no bugs in what your server answered.{unsure.length > 0 ? " Now check the money." : ""}</p>
+      )}
+      <dl className="facts">
+        {failed.length > 0 ? (
+          <>
+            <dt>Bugs</dt>
+            <dd>
+              Your server did not accept a correct webhook:
+              <Links results={failed} />
+            </dd>
+          </>
+        ) : null}
+        {fakes.length > 0 ? (
+          <>
+            <dt>Probably bugs</dt>
+            <dd>
+              Your server did not refuse a fake webhook:
+              <Links results={fakes} />
+            </dd>
+          </>
+        ) : null}
+        {refused > 0 ? (
+          <>
+            <dt>Safe</dt>
+            <dd>Your server refused {count(refused, "fake webhook")}.</dd>
+          </>
+        ) : null}
+        {unsure.length > 0 ? (
+          <>
+            <dt>Check the money</dt>
+            <dd>
+              Your server accepted these, but we cannot see if it added the money once. Each one says what to look up:
+              <Links results={unsure} />
+            </dd>
+          </>
+        ) : null}
+      </dl>
     </div>
+  );
+}
+
+function NotTested({ results }: { results: TestResult[] }) {
+  const reasons = [...new Set(results.map((result) => result.reason))];
+  return (
+    <section>
+      <h2>Not tested</h2>
+      <dl className="facts">
+        {reasons.map((reason) => (
+          <Fragment key={reason}>
+            {results
+              .filter((result) => result.reason === reason)
+              .map((result) => (
+                <dt key={result.test}>{TESTS[result.test]?.name ?? result.test}</dt>
+              ))}
+            <dd>{reason}.</dd>
+          </Fragment>
+        ))}
+      </dl>
+    </section>
   );
 }
 
@@ -98,33 +203,36 @@ export function ReportPage() {
   if (!report) return <Loading error={error} />;
   const server = servers?.find((one) => one.id === report.endpointId);
   const done = new Set(report.results.map((result) => result.test));
+  const shown = report.results.filter((result) => result.outcome !== "SKIPPED");
+  // After an early stop they all have the same reason, which is already at the top.
+  const skipped = report.problem ? [] : report.results.filter((result) => result.outcome === "SKIPPED");
   const waiting = report.status === "RUNNING" ? Object.keys(TESTS).filter((test) => !done.has(test)) : [];
   return (
     <>
       <title>Test report</title>
       {server ? (
         <p className="back">
-          <Link to={`/servers/${server.id}/tests`}>Tests for {server.name}</Link>
+          <Link to={`/servers/${server.id}`}>Tests for {server.name}</Link>
         </p>
       ) : null}
       <h1>
         Test report, <When at={report.startedAt} />
       </h1>
       <Summary report={report} />
-      <p className="hint">Credited means that your server added the money for the customer.</p>
       <ol className="results">
-        {report.results.map((result) => (
+        {shown.map((result) => (
           <Result key={result.test} result={result} />
         ))}
-        {waiting.map((test, i) => (
+        {waiting.map((test) => (
           <li key={test} className="result-waiting">
             <h2>{TESTS[test].name}</h2>
-            <p className="result-outcome">{i === 0 ? "Running now" : "Waiting"}</p>
+            <p className="result-outcome">Waiting</p>
           </li>
         ))}
       </ol>
+      {skipped.length > 0 ? <NotTested results={skipped} /> : null}
       {server && report.status !== "RUNNING" ? (
-        <Link className="button" to={`/servers/${server.id}/tests`}>
+        <Link className="button" to={`/servers/${server.id}`}>
           Run the tests again
         </Link>
       ) : null}

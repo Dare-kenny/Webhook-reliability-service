@@ -10,11 +10,7 @@ function HowTo() {
       <ol className="how-to">
         <li>Add your server's address, and click Run the tests.</li>
         <li>Prove the server is yours. We show you the easiest way.</li>
-        <li>
-          Copy the webhook address we give you, and paste it into your payment provider's test dashboard. Then make a test
-          payment.
-        </li>
-        <li>Tell us how your provider signs webhooks.</li>
+        <li>Paste one webhook's JSON from your payment provider's test dashboard, and your test secret.</li>
         <li>Run the tests, then read the report. It tells you which payments to look up on your server.</li>
       </ol>
     </section>
@@ -66,7 +62,7 @@ export function Servers() {
                   <code>{server.targetUrl}</code>
                 </td>
                 <td>
-                  <Link to={`/servers/${server.id}/tests`}>Run the tests</Link>
+                  <Link to={`/servers/${server.id}`}>Run the tests</Link>
                 </td>
               </tr>
             ))}

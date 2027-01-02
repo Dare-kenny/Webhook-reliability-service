@@ -23,7 +23,7 @@ export function AddServer() {
           void run(async () => {
             const server = await send<Server>("POST", "/api/endpoints", { name, targetUrl });
             await mutate("/api/endpoints");
-            await navigate(`/servers/${server.id}/tests`, { replace: true });
+            await navigate(`/servers/${server.id}`, { replace: true });
           });
         }}
       >

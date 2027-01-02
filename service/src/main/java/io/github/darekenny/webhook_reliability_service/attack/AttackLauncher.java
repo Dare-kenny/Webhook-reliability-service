@@ -57,10 +57,10 @@ public class AttackLauncher {
 	}
 
 	/** {@code uniquePaths} are other ids to renew for each test, and {@code earlierEvent} should have come first.
-	 * {@code creditsAfterBoth} is the number expected once both have arrived, 1 when left out. */
+	 * {@code keepReference} sends the real payment, for servers that ask the provider about each one. */
 	public record NewRun(Boolean testServer, @NotNull @Valid Source event, @NotNull String referencePath,
 			@Size(max = 10) List<@NotNull String> uniquePaths, String amountPath, String datePath,
-			@Valid Source earlierEvent, @Min(0) @Max(10) Integer creditsAfterBoth) {
+			@Valid Source earlierEvent, @Min(0) @Max(10) Integer creditsAfterBoth, Boolean keepReference) {
 	}
 
 	public UUID start(UUID userId, UUID endpointId, NewRun request) {
@@ -87,16 +87,22 @@ public class AttackLauncher {
 		}
 		var signing = this.settings.signing(endpointId)
 			.orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
-					"Save the endpoint's signature settings before testing it"));
+					"Save the test secret before running the tests"));
 		var fields = SampleWebhook.Fields.of(request.referencePath(), request.uniquePaths(), request.amountPath(),
 				request.datePath());
 		SampleWebhook event = load(userId, request.event(), fields);
 		SampleWebhook earlier = (request.earlierEvent() == null) ? null : load(userId, request.earlierEvent(), fields);
 		int creditsAfterBoth = (request.creditsAfterBoth() == null) ? 1 : request.creditsAfterBoth();
 
+		boolean keepReference = Boolean.TRUE.equals(request.keepReference());
+		if (keepReference && this.runs.alreadyAccepted(endpointId, event.reference())) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "Your server already accepted this payment in an "
+					+ "earlier run, so it should ignore it now. Make a new test payment, then paste that webhook");
+		}
+
 		UUID runId = this.runs.open(userId, endpointId, this.json.writeValueAsString(request));
 		var job = new AttackRunner.Job(runId, URI.create(endpoint.value1()), proof, endpoint.value3(), signing, event,
-				earlier, creditsAfterBoth);
+				earlier, creditsAfterBoth, keepReference);
 		Thread.ofVirtual().name("attack-" + runId).start(() -> this.runner.run(job));
 		return runId;
 	}

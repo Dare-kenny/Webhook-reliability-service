@@ -69,13 +69,19 @@ export interface Content {
 }
 
 export interface Signature {
-  method: "HMAC" | "TOKEN" | "NONE";
+  /** KNOWN is every way in the presets together. */
+  method: "KNOWN" | "HMAC" | "TOKEN" | "NONE";
   header: string | null;
   timestampHeader: string | null;
   algorithm: "SHA1" | "SHA256" | "SHA512" | null;
-  encoding: "HEX" | "BASE64" | "HEX_THEN_BASE64" | null;
+  encoding: "HEX" | "HEX_UPPERCASE" | "BASE64" | "HEX_THEN_BASE64" | null;
   signedText: string | null;
   headerValue: string | null;
+}
+
+export interface Preset {
+  name: string;
+  settings: Signature;
 }
 
 /** Either a webhook that arrived, or one pasted in. */
@@ -94,6 +100,8 @@ export interface RunRequest {
   datePath?: string | null;
   earlierEvent?: Sample | null;
   creditsAfterBoth?: number | null;
+  /** Sends the real payment, for servers that ask the provider about each one. */
+  keepReference?: boolean | null;
 }
 
 export interface TestSetup {
@@ -120,6 +128,9 @@ export interface TestResult {
   test: string;
   outcome: Outcome;
   reason: string;
+  /** What to change if the result is wrong. */
+  fix: string | null;
+  creditsExpected: number | null;
   requests: {
     reference: string;
     sentAt: string;

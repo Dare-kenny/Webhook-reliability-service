@@ -167,11 +167,11 @@ release, and presets only fill in the same settings.
 
 **Cost:** public-key signatures cannot be supported, because only the provider holds the private key.
 
-## 23. The service makes the signing secret
+## 23. Only test secrets, and always encrypted
 
-Some providers sign with the same key that calls their API. We should never hold a key that can move
-money, so by default the developer puts our random secret on their test server. They can use their own
-test secret instead. Keys that look live are refused, but only if the key itself says so.
+The developer gives their own test secret, so nothing changes on their server. Some providers sign with the same
+key that calls their API, and we must never hold a key that can move real money. Keys that look live are refused,
+but only if the key itself says so. With the API, the service can make a random secret instead.
 
 Secrets are encrypted with AES-GCM and a key kept outside the database. They cannot be hashed like API
 keys, because signing needs the original. Each value is tied to its endpoint and purpose, so copying it
@@ -190,8 +190,8 @@ So the report only claims what a reply can show:
 
 - **Failed:** a correct webhook was refused, or got no answer.
 - **Passed:** a forged webhook was refused.
-- **Check yourself:** everything else. The report names the payment to look up, how many times it should be
-  credited, and what to fix if that is wrong.
+- **Check yourself:** everything else. The report names the payment to look up, and says what it means if the money
+  was added once, more than once or not at all.
 
 **Cost:** the service no longer finds a double credit by itself. The developer sees it when they look up the
 payment. If the service guessed instead, a wrong "passed" could hide the most expensive bug.
@@ -443,7 +443,45 @@ ones. It cannot prove a server that accepts everything, which is the kind this s
 deploy. If an address on Render gets a new owner, the old owner's record could still work until then. Webhooks
 keep being delivered after any proof, as before.
 
+## 49. Developers paste a webhook, and nothing else is needed
+
+The dashboard used to ask developers to point their provider at our address and wait for a webhook to arrive.
+That depends on the provider's settings: an event that is not ticked there never comes, and we cannot see why. The
+tests only need the content of one webhook, which every provider shows in its dashboard or documentation. So the
+dashboard now has one page: paste the JSON, give the test secret, run the tests.
+
+**No provider to choose.** Each provider puts its signature in a header of its own. We sign the webhook in every way
+in `SignaturePresets` and send all those headers together. A server reads the one it expects and ignores the rest. A
+developer whose provider is not listed can still describe how it signs.
+
+**Fields are guessed.** The payment reference, amount and date have similar names everywhere. The guesses are filled
+in where the developer can see and change them, because a wrong one would make the results wrong.
+
+**Still there:** the Worker, the queue, deliveries, retries and their API all work as before. Only the dashboard
+stopped showing them. Removing them is a separate decision for the owner.
+
+**Cost:** one provider on the list sends the secret itself as its signature, so the test secret is sent to the
+developer's own server in a header. It is their server and their test secret, and proof of ownership comes first.
+Two providers we looked at, Korapay and Nomba, sign only some fields of the webhook, which the service cannot do yet.
+
+## 50. A real payment can be kept
+
+Some webhooks carry only an ID, and the server asks the provider how much was paid. The provider does not know our
+made-up IDs (see 26), so no money is added and a double credit cannot show. The developer can choose to keep the
+real ID. This is filled in when the webhook has no amount.
+
+- The five copies at the same moment are sent first. If one copy went before them, the server would remember the
+  payment, and the bug would stay hidden.
+- The other tests that need a payment are skipped, because one payment can only be new once. Fakes still use
+  made-up IDs, because they should be refused before anyone looks at the ID.
+- The same payment is refused in a later run once the server has accepted it. That run would find nothing, and would
+  look like good news.
+
+**Cost:** each run needs a new test payment, and the developer compares the balance before and after.
+
 ## Known gaps
+
+- **Providers that sign only some fields:** Korapay and Nomba cannot be tested yet (see 49).
 
 - **Live data:** the check only catches payloads that state their mode. Attack tests also need the
   developer to confirm that the target is a test server.

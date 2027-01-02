@@ -10,7 +10,6 @@ import { ReportPage } from "./pages/Report";
 import { ServerPages } from "./pages/Server";
 import { Servers } from "./pages/Servers";
 import { Start } from "./pages/Start";
-import { WebhookPage } from "./pages/Webhook";
 import { Loading, Problem, useAction } from "./parts";
 
 export function App() {
@@ -77,7 +76,6 @@ function SignedIn({ me }: { me: Me }) {
           <Route path="/" element={<Servers />} />
           <Route path="/servers/new" element={<AddServer />} />
           <Route path="/servers/:id/*" element={<ServerPages me={me} />} />
-          <Route path="/webhooks/:id" element={<WebhookPage />} />
           <Route path="/reports/:id" element={<ReportPage />} />
           <Route path="/account" element={<Account me={me} />} />
           <Route path="*" element={<Problem error="There is no page at this address." />} />

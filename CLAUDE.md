@@ -48,12 +48,15 @@ Update this section as work moves forward.
   Worker needs its two secrets and a new deploy (docs/launch.md step 7), then a full online test (step 8).
 - Built: proof of a server with GitHub or DNS, without code changes (decision 48), on dashboard-implementation.
   The owner must register a GitHub App before the GitHub way appears online (docs/launch.md).
+- Built: paste-only dashboard (decisions 49 and 50), on dashboard-implementation. The dashboard no longer shows logs or
+  a webhook address. The Worker, queue, deliveries and load tests are kept, unused by the dashboard, until the owner
+  has tried this on a real app and decides whether to delete them. Logs pages: dashboard/src/pages/Webhook(s).tsx.
 - Never ask developers to change their code to use the service. The page that counted credits was removed for
   this reason (decision 24). Code stays only as the last way to prove a server.
 - Dashboard look, from the owner: React, one solid colour, no gradients, no purple, no matching cards,
   no italics.
-- The service must work with any payment provider. Attack tests use signature settings chosen by the
-  developer. Provider names appear only as presets, never in samples or core code.
+- The service must work with any payment provider. Developers do not choose a provider: webhooks are
+  signed in every way in SignaturePresets. Provider names appear only there, never in samples or core code.
 - Design: docs/design-decisions.md. The stage 1 schema was rebuilt from the plan because the approved
   one was not saved in the repo, so the owner should check V1__stage_1.sql before the first deploy.
 - Later: deploy to Neon, Render and Cloudflare. RECEIVE_URL on Render must be the Worker's address.

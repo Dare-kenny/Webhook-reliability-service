@@ -143,6 +143,60 @@ class AttackTests {
 	}
 
 	@Test
+	void findsTheProviderWithoutBeingTold() throws Exception {
+		verify();
+		this.shop.secret = "my-own-test-secret";
+		call("PUT", this.endpoint + "/signature", this.key, Map.of("method", "KNOWN", "secret", this.shop.secret), 200);
+		for (var preset : SignaturePresets.ALL) {
+			this.shop.provider = preset.settings();
+			var outcomes = outcomes(attack(request()));
+			assertThat(outcomes).as(preset.name())
+				.containsEntry("NORMAL", "CHECK_YOURSELF")
+				.containsEntry("FORGED_WRONG_SECRET", "PASSED")
+				.containsEntry("FORGED_NO_SIGNATURE", "PASSED");
+		}
+	}
+
+	@Test
+	void aRealPaymentIsSentFiveTimesAndOnlyInOneRun() throws Exception {
+		setUp();
+		this.shop.bugs.add(Shop.Bug.LOOKS_UP_THEN_CREDITS);
+		var request = new HashMap<>(request());
+		request.put("keepReference", true);
+		JsonNode report = attack(request);
+
+		assertThat(report.path("status").stringValue()).isEqualTo("FINISHED");
+		assertThat(report.path("results").path(0).path("test").stringValue()).isEqualTo("DUPLICATE_AT_ONCE");
+		assertThat(report.path("results").path(0).path("reason").stringValue()).contains("Look up order_1 ");
+		assertThat(this.shop.credited("order_1")).as("the double credit shows").isEqualTo(5);
+		assertThat(this.shop.received).hasSize(5).allMatch(event -> event.equals(this.json.readTree(PAID)));
+		FORGED.forEach(test -> assertThat(outcomes(report)).containsEntry(test, "PASSED"));
+		assertThat(outcomes(report).values().stream().filter("SKIPPED"::equals)).hasSize(4);
+
+		// A server that remembers the payment would hide the bug the second time.
+		assertThat(call("POST", this.endpoint + "/attack-runs", this.key, request, 409).path("detail").stringValue())
+			.contains("Make a new test payment");
+		request.put("event", Map.of("body", PAID.replace("order_1", "order_2")));
+		attack(request);
+		assertThat(this.shop.credited("order_2")).isEqualTo(5);
+	}
+
+	@Test
+	void aRefusedRealPaymentFailsAndCanBeSentAgain() throws Exception {
+		setUp();
+		this.shop.bugs.add(Shop.Bug.REJECTS_EVERYTHING);
+		var request = new HashMap<>(request());
+		request.put("keepReference", true);
+		JsonNode report = attack(request);
+		assertThat(report.path("status").stringValue()).isEqualTo("STOPPED");
+		assertThat(outcomes(report)).containsEntry("DUPLICATE_AT_ONCE", "FAILED").containsEntry("FORGED_WRONG_SECRET", "SKIPPED");
+
+		this.shop.bugs.clear();
+		attack(request);
+		assertThat(this.shop.credited("order_1")).isEqualTo(1);
+	}
+
+	@Test
 	void refusingALateWebhookFails() throws Exception {
 		setUp();
 		this.shop.bugs.add(Shop.Bug.REJECTS_OLD_EVENTS);

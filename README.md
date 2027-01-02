@@ -1,10 +1,13 @@
 # Webhook reliability service
 
 Payment providers send webhooks to tell your server that someone paid. This service checks what your code does
-when they arrive twice, late, in the wrong order or faked. It catches your test webhooks, delivers them with
-retries, then sends the difficult ones and reports what your server refused and which payments to look up.
+when they arrive twice, late, in the wrong order or faked. Paste one webhook's JSON and your test secret, and it
+sends the difficult versions to your test server. Then it reports what your server refused and where to check the money.
 
-It works with any provider that signs with HMAC or a fixed token. Use test-mode data only.
+You do not change your code, or any setting at your provider. It works with any provider that signs the whole
+webhook with HMAC, or sends a fixed token. Use test-mode data only.
+
+It can also receive webhooks for you and deliver them with retries, through the API.
 
 ![A test report: fake webhooks were refused, and it says which payments to look up](docs/images/report.png)
 
@@ -37,7 +40,7 @@ cp .dev.vars.example .dev.vars
 npm run dev                      # Worker and a local queue on :8787
 ```
 
-Open http://localhost:8080 and sign in. You can do everything there: see
+Open http://localhost:8080 and sign in. You can run the tests there: see
 [using the service](docs/using-the-service.md#in-the-dashboard). The rest of this section uses the API
 instead, so create an API key on the Account page.
 Get your verification code with it, then start the example handler in another terminal:
@@ -77,7 +80,7 @@ curl localhost:8080/api/events/EVENT_ID -H "Authorization: Bearer YOUR_KEY"
 | `GET /api/events/{id}/content` | Shows the headers and body as they arrived |
 | `POST /api/events/{id}/replay` | Delivers an event again |
 | `GET /api/signature-presets` | Lists ready-made signature settings |
-| `PUT /api/endpoints/{id}/signature` | Saves how your provider signs webhooks |
+| `PUT /api/endpoints/{id}/signature` | Saves your test secret and how your provider signs webhooks |
 | `GET /api/endpoints/{id}/test-setup` | Shows the saved signature settings, without the secret |
 | `POST /api/endpoints/{id}/attack-runs` | Starts the attack tests |
 | `GET /api/endpoints/{id}/attack-runs` | Lists the latest 50 runs with their results counted |

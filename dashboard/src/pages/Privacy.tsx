@@ -26,8 +26,8 @@ export function Privacy() {
         </dd>
         <dt>Webhooks and reports</dt>
         <dd>
-          Each webhook as it arrived, every try to deliver it, and the start of what your server answered. Test reports are
-          kept too.
+          The webhook you paste, and a report with the start of what your server answered. If you still send webhooks to an
+          address we gave you before, we keep those too.
         </dd>
         <dt>Cookies</dt>
         <dd>Two, for staying signed in and for blocking other sites from acting as you. There is no tracking or advertising.</dd>

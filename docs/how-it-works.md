@@ -175,14 +175,17 @@ the provider's own payment reference.
 
 ## Attack tests
 
+This is the part the dashboard uses. The developer pastes a webhook there, so steps 2 to 8 are not needed for it.
+Those steps are available in the API.
+
 These send difficult webhooks straight to the developer's test server. They do not go through the
 Worker, the queue or the dispatcher, because a retry would change the result.
 
 ### Setup, once per endpoint
 
 1. The endpoint must be verified, as in step 1.
-2. `PUT /api/endpoints/{id}/signature` says how the provider signs webhooks. The service returns a random
-   secret once. The developer uses it on their test server in place of the provider's.
+2. `PUT /api/endpoints/{id}/signature` saves the developer's test secret, encrypted. With the method
+   `KNOWN`, webhooks are signed in the way of every provider on our list at once.
 
 ### A run
 
@@ -190,7 +193,7 @@ Worker, the queue or the dispatcher, because a retry would change the result.
    amount and date are. The service saves the run and replies straight away.
 2. In the background, it checks that the developer still controls the server.
 3. It runs the tests one after another. For each one it puts a new reference in the sample, signs it and
-   sends it.
+   sends it. If the developer chose to keep the real payment, that one is sent 5 times at once before anything else.
 4. After each test, it judges the replies and saves the result. Where a reply is not enough, the result names
    the payment to look up.
 5. `GET /api/attack-runs/{id}` shows progress and then the full report.

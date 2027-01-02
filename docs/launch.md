@@ -131,9 +131,7 @@ Leave your local app as it is, and make a second one:
 2. Sign in, add a server and click **Run the tests**. The server needs an address on the internet, so `localhost` will not work. Cloudflare's
    free `cloudflared` tool can give your computer one for a while: `cloudflared tunnel --url http://localhost:3000`
 3. Start the practice shop with your code, as the page tells you, and click **Check my server**.
-4. Send a webhook to the address the page gives you, and see it arrive.
-5. Run the tests and read the report.
-6. Change one letter near the end of the webhook address and send another. The answer must be `404`.
+4. Paste a webhook's JSON, give the secret the shop uses, run the tests and read the report.
 
 Then put the online address in the README and in the project's **About** box on GitHub.
 

@@ -2,23 +2,18 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { mutate } from "swr";
 
-import { type Me, receivingAddress, type Server, send } from "../api";
-import { Copyable, Field, Problem, useAction, When } from "../parts";
+import { type Server, send } from "../api";
+import { Field, Problem, useAction, When } from "../parts";
 
-export function Details({ me, server }: { me: Me; server: Server }) {
+export function Details({ server }: { server: Server }) {
   const rename = useAction();
   const [saved, setSaved] = useState(false);
   return (
     <>
       <title>{`Details of ${server.name}`}</title>
-      <h2>Webhook address</h2>
+      <h2>Address</h2>
       <p>
-        Copy this, and paste it into your payment provider's test dashboard. Keep it private, because anyone who has it can
-        send webhooks to your server.
-      </p>
-      <Copyable value={receivingAddress(me, server)} label="webhook address" />
-      <p>
-        We send your webhooks to <code>{server.targetUrl}</code>. To use a different address, add a new server.
+        We send the tests to <code>{server.targetUrl}</code>. To use a different address, add a new server.
       </p>
       <p>
         Added <When at={server.createdAt} />.
@@ -50,7 +45,7 @@ export function Details({ me, server }: { me: Me; server: Server }) {
       </form>
 
       <h2>Delete this server</h2>
-      <p>This also deletes its webhooks, test setup and reports. You cannot get them back.</p>
+      <p>This also deletes its webhooks, test secret and reports. You cannot get them back.</p>
       <DeleteServer server={server} />
     </>
   );

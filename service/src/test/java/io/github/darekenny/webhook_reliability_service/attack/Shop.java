@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.security.MessageDigest;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.EnumSet;
 import java.util.HexFormat;
@@ -42,6 +43,9 @@ class Shop implements AutoCloseable {
 
 	volatile String secret = "not set yet";
 
+	/** When set, the shop's provider is one on the list, and the shop reads only that provider's header. */
+	volatile SignatureScheme provider;
+
 	private final Map<String, Integer> credits = new ConcurrentHashMap<>();
 
 	private final JsonMapper json = JsonMapper.builder().build();
@@ -69,6 +73,9 @@ class Shop implements AutoCloseable {
 	private void webhook(HttpExchange exchange) throws IOException {
 		byte[] body = exchange.getRequestBody().readAllBytes();
 		String signature = exchange.getRequestHeaders().getFirst("X-Provider-Signature");
+		if (this.provider != null) {
+			signature = exchange.getRequestHeaders().getFirst(this.provider.header());
+		}
 		boolean genuine = genuine(signature, body) || this.bugs.contains(Bug.NO_SIGNATURE_CHECK)
 				|| (signature == null && this.bugs.contains(Bug.ACCEPTS_MISSING_SIGNATURE));
 		if (!genuine || this.bugs.contains(Bug.REJECTS_EVERYTHING)) {
@@ -113,6 +120,9 @@ class Shop implements AutoCloseable {
 
 	/** Expects t=TIME,v1=HMAC of "TIME.BODY". */
 	private boolean genuine(String header, byte[] body) {
+		if (this.provider != null) {
+			return this.provider.sign(body, this.secret, Instant.now()).get(this.provider.header()).equals(header);
+		}
 		if (header == null || !header.matches("t=\\d+,v1=[0-9a-f]{64}")) {
 			return false;
 		}

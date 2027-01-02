@@ -25,7 +25,7 @@ export function ProveServer({ me, server }: { me: Me; server: Server }) {
       <p>
         {server.proofRanOut
           ? "Proof from GitHub lasts 30 days, because an address can get a new owner."
-          : "This stops people from testing a server that belongs to someone else. After this, you can run the tests and see your logs and bugs."}
+          : "This stops people from testing a server that belongs to someone else. After this, you can run the tests and see the bugs."}
       </p>
       {easiest ? (
         <section>

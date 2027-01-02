@@ -6,6 +6,7 @@ import java.security.GeneralSecurityException;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
@@ -22,6 +23,9 @@ public record SignatureScheme(Method method, String header, String timestampHead
 		Encoding encoding, String signedText, String headerValue) {
 
 	public enum Method {
+
+		/** The ways of all the providers in SignaturePresets together. A server reads only the header it expects. */
+		KNOWN,
 
 		/** A signature computed from the body and a secret. */
 		HMAC,
@@ -48,7 +52,7 @@ public record SignatureScheme(Method method, String header, String timestampHead
 
 	public enum Encoding {
 
-		HEX, BASE64,
+		HEX, HEX_UPPERCASE, BASE64,
 
 		/** Written as hex, and that text is then written as base64. */
 		HEX_THEN_BASE64
@@ -70,7 +74,7 @@ public record SignatureScheme(Method method, String header, String timestampHead
 	/** Fills in the common choices and drops settings that the method does not use. */
 	public SignatureScheme normalized() {
 		return switch (this.method) {
-			case NONE -> new SignatureScheme(Method.NONE, null, null, null, null, null, null);
+			case KNOWN, NONE -> new SignatureScheme(this.method, null, null, null, null, null, null);
 			case TOKEN -> new SignatureScheme(Method.TOKEN, this.header, null, null, null, null,
 					orElse(this.headerValue, SIGNATURE));
 			case HMAC -> new SignatureScheme(Method.HMAC, this.header, this.timestampHeader, this.algorithm,
@@ -80,7 +84,7 @@ public record SignatureScheme(Method method, String header, String timestampHead
 
 	/** Expects a normalized scheme. Empty when it can be used. */
 	public Optional<String> findProblem() {
-		if (this.method == Method.NONE) {
+		if (this.method == Method.NONE || this.method == Method.KNOWN) {
 			return Optional.empty();
 		}
 		if (!usableHeader(this.header) || (this.timestampHeader != null && !usableHeader(this.timestampHeader))) {
@@ -115,6 +119,10 @@ public record SignatureScheme(Method method, String header, String timestampHead
 		if (this.method == Method.NONE) {
 			return headers;
 		}
+		if (this.method == Method.KNOWN) {
+			SignaturePresets.ALL.forEach(preset -> headers.putAll(preset.settings().sign(body, secret, now)));
+			return headers;
+		}
 		String timestamp = String.valueOf(now.getEpochSecond());
 		String signature = (this.method == Method.TOKEN) ? secret : hmac(body, secret, timestamp);
 		headers.put(this.header, this.headerValue.replace(TIMESTAMP, timestamp).replace(SIGNATURE, signature));
@@ -122,6 +130,15 @@ public record SignatureScheme(Method method, String header, String timestampHead
 			headers.put(this.timestampHeader, timestamp);
 		}
 		return headers;
+	}
+
+	/** The headers a webhook without a signature must not have. */
+	List<String> signatureHeaders() {
+		return switch (this.method) {
+			case NONE -> List.of();
+			case KNOWN -> SignaturePresets.ALL.stream().map(preset -> preset.settings().header()).toList();
+			case HMAC, TOKEN -> List.of(this.header);
+		};
 	}
 
 	private String hmac(byte[] body, String secret, String timestamp) {
@@ -133,6 +150,7 @@ public record SignatureScheme(Method method, String header, String timestampHead
 		byte[] signature = hmac(this.algorithm, secret, text.toByteArray());
 		return switch (this.encoding) {
 			case HEX -> HexFormat.of().formatHex(signature);
+			case HEX_UPPERCASE -> HexFormat.of().withUpperCase().formatHex(signature);
 			case BASE64 -> Base64.getEncoder().encodeToString(signature);
 			case HEX_THEN_BASE64 -> Base64.getEncoder().encodeToString(utf8(HexFormat.of().formatHex(signature)));
 		};

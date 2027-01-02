@@ -59,7 +59,8 @@ public class AttackRuns implements SmartLifecycle {
 			OffsetDateTime finishedAt, List<Result> results) {
 	}
 
-	public record Result(String test, Outcome outcome, String reason, Integer creditsExpected,
+	/** {@code fix} is what to change if the result is wrong. Null when there is nothing to fix. */
+	public record Result(String test, Outcome outcome, String reason, String fix, Integer creditsExpected,
 			List<Request> requests) {
 	}
 
@@ -119,6 +120,7 @@ public class AttackRuns implements SmartLifecycle {
 				.set(ATTACK_RESULTS.TEST_NAME, result.test())
 				.set(ATTACK_RESULTS.OUTCOME, result.outcome().name())
 				.set(ATTACK_RESULTS.REASON, result.reason())
+				.set(ATTACK_RESULTS.FIX, result.fix())
 				.set(ATTACK_RESULTS.CREDITS_EXPECTED, result.creditsExpected())
 				.execute();
 			for (int i = 0; i < result.requests().size(); i++) {
@@ -155,6 +157,17 @@ public class AttackRuns implements SmartLifecycle {
 			.and(ATTACK_RUNS.USER_ID.eq(userId))
 			.fetchOptional(run -> new Report(run.getId(), run.getEndpointId(), run.getStatus(), run.getProblem(),
 					run.getStartedAt(), run.getFinishedAt(), results(runId)));
+	}
+
+	/** Whether the server has said yes to this payment in an earlier run. */
+	boolean alreadyAccepted(UUID endpointId, String reference) {
+		return this.db.fetchExists(DSL.selectOne()
+			.from(ATTACK_REQUESTS)
+			.join(ATTACK_RUNS)
+			.on(ATTACK_RUNS.ID.eq(ATTACK_REQUESTS.RUN_ID))
+			.where(ATTACK_RUNS.ENDPOINT_ID.eq(endpointId))
+			.and(ATTACK_REQUESTS.REFERENCE.eq(reference))
+			.and(ATTACK_REQUESTS.STATUS_CODE.between(200, 299)));
 	}
 
 	Optional<String> lastRequest(UUID endpointId) {
@@ -198,7 +211,7 @@ public class AttackRuns implements SmartLifecycle {
 			.where(ATTACK_RESULTS.RUN_ID.eq(runId))
 			.orderBy(ATTACK_RESULTS.TEST_ORDER)
 			.fetch(r -> new Result(r.getTestName(), Outcome.valueOf(r.getOutcome()), r.getReason(),
-					r.getCreditsExpected(), requests.getOrDefault(r.getTestOrder(), List.of())));
+					r.getFix(), r.getCreditsExpected(), requests.getOrDefault(r.getTestOrder(), List.of())));
 	}
 
 	private void interrupt(Condition which) {

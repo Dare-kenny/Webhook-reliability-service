@@ -1,57 +1,38 @@
 # How a developer uses the service
 
-You are building an app that takes payments. When a customer pays, your payment provider sends a
-webhook to your server, and your code credits the customer. This service helps you find out what
-that code does when things go wrong, before real money is involved.
+You are building an app that takes payments. When a customer pays, your payment provider sends a webhook to your
+server, and your code adds the money for the customer. This service shows you what that code does when a webhook
+arrives twice, late or faked, before real money is involved.
 
-It sits between the provider and your server:
-
-```
-Without it:  payment provider -> your webhook handler
-With it:     payment provider -> this service -> your webhook handler
-```
-
-Use **test-mode** webhooks only.
-
-## The whole journey
-
-| Step | What you do | What you get | Status |
-| --- | --- | --- | --- |
-| 1 | Sign in with GitHub and create an API key | Your own private account | Built |
-| 2 | Add your webhook handler's URL and prove you own the server | A receiving URL | Built |
-| 3 | Put the receiving URL in your provider's test dashboard | Test webhooks now go through the service | Built |
-| 4 | Make a test payment | The webhook reaches your handler, with retries if it fails | Built |
-| 5 | Look at the event's history | Every attempt and what your server replied | Built |
-| 6 | Fix your code and replay the event | The same webhook again, without another payment | Built |
-| 7 | Run the attack tests | A report on what your handler refused, and which payments to look up | Built |
-
-The service is online at https://webhook-reliability-service.onrender.com. You can also run it on your own machine.
-Everything can be done in the dashboard or with the API.
+Use **test-mode** webhooks only. You do not change your code, or any setting at your payment provider.
 
 ## In the dashboard
 
-Follow "Run it locally" in the [README](../README.md), then open http://localhost:8080 and sign in with
-GitHub. You do not need an API key.
+Open https://webhook-reliability-service.onrender.com and sign in with GitHub. To run it on your own machine
+instead, follow "Run it locally" in the [README](../README.md).
 
 1. **Add a server.** Give the address on your test server that receives webhooks, and click **Run the tests**.
-2. **Prove the server is yours.** The page shows the easiest way for your address. Until one works, the logs and
-   tests stay closed.
+2. **Prove the server is yours.** The page shows the easiest way for your address. Until one works, the tests stay
+   closed.
    - **GitHub**, for apps on Render (`.onrender.com`): choose the repo your app is built from. It lasts 30 days.
    - **DNS**, for your own domain: add one TXT record where you manage the domain.
    - **Code**, for everything else: your app shows a code at an address. There are examples to copy.
-3. **Copy the webhook address** it gives you. On the hosted version, paste it into your provider's test
-   dashboard and make a test payment. On your own machine, send a webhook yourself, as in
-   [step 4](#4-send-a-test-webhook) below.
-4. **Test setup** asks how your provider signs webhooks, and gives you a secret for your test server, shown once.
-5. **Tests and bugs** sends the difficult webhooks, then shows what your server answered and which
-   payments to look up. After fixing your code, run them again: your choices are filled in from last time.
-6. **Logs** lists what arrived. Open one to see its content, every try and what your server answered.
-   **Send again** delivers it once more.
+3. **Paste your webhook's JSON.** Copy it from your provider's test dashboard or documentation. Choose one that makes
+   your server add money. Check the payment reference, amount and date that we guessed.
+4. **Choose which payment ID to send.**
+   - **Make up a new ID for each test** if the webhook itself says how much was paid. This runs every test.
+   - **Keep the real payment ID** if your server asks your provider about each payment. Make a new test payment for
+     each run, and write down the customer's balance first.
+5. **Give your test secret**, the one your test server uses to check webhooks. Tick the box below it only if your
+   provider is not on the list, then describe how it signs.
+6. **Run the tests and read the report.** The top says what is safe, what is a bug and where to check the money. We
+   see what your server answers, but not its database. So for some tests you look up a payment, and the report says
+   what it means if the money was added once, more than once or not at all.
 
-Webhooks and reports are deleted after 30 days. Each webhook address accepts 30 webhooks a minute. Above
-that it answers `429`, and most providers send the webhook again later.
+After fixing your code, run them again. Your choices are filled in from last time. Reports are deleted after 30 days.
 
-The rest of this guide does the same with the API.
+The service can also receive webhooks for you, save them and deliver them with retries. That part is only in the API,
+which the rest of this guide describes.
 
 ## With the API
 
@@ -170,7 +151,8 @@ start it again with the secret at the end.
 
 ### 1. Say how your provider signs webhooks
 
-This example is for a provider that sends an HMAC SHA-512 of the body, in hex:
+If your provider is in `GET /api/signature-presets`, send only `{"method":"KNOWN","secret":"YOUR_TEST_SECRET"}`. We
+then sign in all of those ways at once. Otherwise describe it. This example is for a provider that sends an HMAC SHA-512 of the body, in hex:
 
 ```sh
 curl -X PUT localhost:8080/api/endpoints/ENDPOINT_ID/signature \
@@ -184,18 +166,15 @@ It is shown once.
 
 | Setting | Values |
 | --- | --- |
-| `method` | `HMAC`, `TOKEN` (the secret itself is sent) or `NONE` |
+| `method` | `KNOWN` (every way in the presets), `HMAC`, `TOKEN` (the secret itself is sent) or `NONE` |
 | `header` | The header that carries the signature |
 | `algorithm` | `SHA1`, `SHA256` or `SHA512` |
-| `encoding` | `HEX`, `BASE64` or `HEX_THEN_BASE64` (hex text, encoded again) |
+| `encoding` | `HEX`, `HEX_UPPERCASE`, `BASE64` or `HEX_THEN_BASE64` (hex text, encoded again) |
 | `signedText` | What is signed. `{body}` unless you change it, for example to `{timestamp}.{body}` |
 | `headerValue` | How the header is written. `{signature}` unless you change it, for example to `t={timestamp},v1={signature}` |
 | `timestampHeader` | Only if your provider sends the timestamp in its own header |
 | `secret` | Only to use your own test secret. Live keys are refused |
 | `generateSecret` | `true` replaces the saved secret with a new one |
-
-`GET /api/signature-presets` lists ready-made settings for some providers. Compare a preset with your
-provider's documentation before you rely on it.
 
 ### 2. Start a run
 
@@ -223,6 +202,7 @@ curl localhost:8080/api/endpoints/ENDPOINT_ID/attack-runs \
 | `amountPath` | Needed for the changed body test |
 | `datePath` | Needed for the late test |
 | `earlierEvent` | Needed for the wrong order test: the event that should have come first |
+| `keepReference` | `true` sends the real payment, 5 times at once. For servers that ask the provider about each payment. It needs a new payment for each run |
 | `creditsAfterBoth` | Credits you expect after both events, for the report to mention. 1 unless you change it |
 
 Each test uses a new reference that starts with `wrs_test_`. Your test server must credit these even
@@ -247,7 +227,7 @@ It usually takes less than a minute. Results appear as each test ends.
 | `LATE` | An event dated 24 hours ago gets a `2xx` and is credited once |
 | `WRONG_ORDER` | The later event arrives first, and the credits still end up right |
 
-Each result is `PASSED`, `FAILED`, `CHECK_YOURSELF` or `SKIPPED`, with a reason. The service sees
+Each result is `PASSED`, `FAILED`, `CHECK_YOURSELF` or `SKIPPED`, with a `reason` and, if something could be wrong, a `fix`. The service sees
 your server's replies, not its database. So `CHECK_YOURSELF` gives you a payment reference to look up, and says how
 many times it should be credited. The example shop prints each credit in its terminal. Add `--buggy` at the end
 of its command to see mistakes.

@@ -14,6 +14,10 @@ Payment providers send webhooks to say money has moved. If an app misses one or 
 
 Hookdeck and Svix already cover catching and delivering, and both have free tiers. The attack tests are the selling point. For example, [Monnify's sandbox does not sign its webhooks](https://hookdeck.com/webhooks/platforms/guide-to-monnify-webhooks-features-and-best-practices), so developers cannot properly test signature checks there. This service could send signed ones.
 
+In January 2027 the dashboard was reduced to the third part. Developers paste a webhook and run the tests, with no
+settings to change at their provider. Catching and delivering still work, but only through the API: see
+[decision 49](design-decisions.md#49-developers-paste-a-webhook-and-nothing-else-is-needed).
+
 ## How results are checked
 
 The service only sees the handler's reply, such as `200 OK`. It cannot see whether a customer was credited twice, because that happens in the developer's database.

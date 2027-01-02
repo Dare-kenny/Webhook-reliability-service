@@ -95,6 +95,16 @@ final class SampleWebhook {
 		return ForwardedHeaders.of(this.headers);
 	}
 
+	/** The payment reference as it was given. */
+	String reference() {
+		return this.body.at(this.fields.reference()).stringValue();
+	}
+
+	/** Every value as it was given. Without spaces between them, which is how providers send JSON. */
+	byte[] unchanged() {
+		return this.json.writeValueAsBytes(this.body);
+	}
+
 	/** Dated now, so that only the late test sends an old date. */
 	byte[] fresh(String reference) {
 		return this.json.writeValueAsBytes(copy(reference, Duration.ZERO));

@@ -71,6 +71,20 @@ class SignatureSchemeTests {
 		}
 	}
 
+	/** So that a developer never has to say which provider they use. */
+	@Test
+	void knownSignsInEveryWayAtOnce() {
+		var known = new SignatureScheme(Method.KNOWN, null, null, null, null, null, null).normalized();
+		var headers = known.sign(TEXT, "Jefe", NOW);
+		assertThat(known.findProblem()).isEmpty();
+		assertThat(headers).hasSize(SignaturePresets.ALL.size());
+		assertThat(headers.keySet()).containsExactlyInAnyOrderElementsOf(known.signatureHeaders());
+		SignaturePresets.ALL.forEach(preset -> assertThat(headers).as(preset.name())
+			.containsAllEntriesOf(preset.settings().sign(TEXT, "Jefe", NOW)));
+		assertThat(headers.get("x-squad-encrypted-body")).startsWith("164B7A7BFCF819E2");
+		assertThat(headers).containsEntry("verif-hash", "Jefe");
+	}
+
 	@Test
 	void presetsAreUsable() {
 		assertThat(SignaturePresets.ALL).isNotEmpty()

@@ -14,6 +14,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.stream.Stream;
 
 import io.github.darekenny.webhook_reliability_service.account.RandomText;
 import io.github.darekenny.webhook_reliability_service.attack.AttackRuns.Outcome;
@@ -28,14 +29,17 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-/** Sends the difficult webhooks and judges the result. Each test has its own payment reference, so none affects
- * another. Nothing here uses the delivery queue, which would retry it. */
+/** Sends the difficult webhooks and judges the result. Nothing here uses the delivery queue, which would
+ * retry them. */
 @Component
 class AttackRunner {
 
 	private static final Logger log = LoggerFactory.getLogger(AttackRunner.class);
 
 	private static final int PARALLEL_COPIES = 5;
+
+	private static final String CHECK_SECRET = "Check that the test secret is the one your server uses. If your provider "
+			+ "is not on our list, describe how it signs webhooks";
 
 	private static final Duration LATE_BY = Duration.ofHours(24);
 
@@ -58,7 +62,8 @@ class AttackRunner {
 
 	/** {@code earlier} may be null. */
 	record Job(UUID runId, URI target, ProofMethod proof, String verificationCode,
-			AttackSettings.Signing signing, SampleWebhook event, SampleWebhook earlier, int creditsAfterBoth) {
+			AttackSettings.Signing signing, SampleWebhook event, SampleWebhook earlier, int creditsAfterBoth,
+			boolean keepReference) {
 	}
 
 	private interface Attack {
@@ -70,22 +75,36 @@ class AttackRunner {
 	private record Named(String name, Attack attack) {
 	}
 
-	private record Verdict(Outcome outcome, String reason, Integer expected, List<Request> requests) {
+	private record Verdict(Outcome outcome, String reason, String fix, Integer expected,
+			List<Request> requests) {
 
 		static Verdict skipped(String reason) {
-			return new Verdict(Outcome.SKIPPED, reason, null, List.of());
+			return new Verdict(Outcome.SKIPPED, reason, null, null, List.of());
 		}
 
 	}
 
-	/** Normal is first: a handler that rejects everything would otherwise pass every forged test. */
-	private final List<Named> attacks = List.of(new Named("NORMAL", this::normal),
-			new Named("DUPLICATE_IN_TURN", this::duplicateInTurn),
-			new Named("DUPLICATE_AT_ONCE", this::duplicateAtOnce),
-			new Named("FORGED_WRONG_SECRET", this::forgedWrongSecret),
+	private final List<Named> forgeries = List.of(new Named("FORGED_WRONG_SECRET", this::forgedWrongSecret),
 			new Named("FORGED_NO_SIGNATURE", this::forgedNoSignature),
-			new Named("FORGED_CHANGED_BODY", this::forgedChangedBody), new Named("LATE", this::late),
-			new Named("WRONG_ORDER", this::wrongOrder));
+			new Named("FORGED_CHANGED_BODY", this::forgedChangedBody));
+
+	/** Each has its own new payment. Normal is first: a server that refuses everything would pass every fake. */
+	private final List<Named> withNewPayments = join(
+			List.of(new Named("NORMAL", this::normal), new Named("DUPLICATE_IN_TURN", this::duplicateInTurn),
+					new Named("DUPLICATE_AT_ONCE", this::duplicateAtOnce)),
+			this.forgeries, List.of(new Named("LATE", this::late), new Named("WRONG_ORDER", this::wrongOrder)));
+
+	/** A real payment works only once, so the copies go first. Sent earlier, it would already be remembered. */
+	private final List<Named> withRealPayment = join(List.of(new Named("DUPLICATE_AT_ONCE", this::duplicateAtOnce)),
+			this.forgeries, Stream.of("NORMAL", "DUPLICATE_IN_TURN", "LATE", "WRONG_ORDER")
+				.map(name -> new Named(name, job -> Verdict.skipped(
+						"This needs another payment, because your real one was used for the five copies")))
+				.toList());
+
+	@SafeVarargs
+	private static List<Named> join(List<Named>... parts) {
+		return Stream.of(parts).flatMap(List::stream).toList();
+	}
 
 	void run(Job job) {
 		try {
@@ -108,23 +127,24 @@ class AttackRunner {
 			return problem.get();
 		}
 		boolean stopped = false;
-		for (int i = 0; i < this.attacks.size(); i++) {
-			Named attack = this.attacks.get(i);
-			Verdict verdict = stopped ? Verdict.skipped("The normal webhook failed, so this result would mean nothing")
+		List<Named> attacks = job.keepReference() ? this.withRealPayment : this.withNewPayments;
+		for (int i = 0; i < attacks.size(); i++) {
+			Named attack = attacks.get(i);
+			Verdict verdict = stopped ? Verdict.skipped("Your server refused a correct webhook, so this would mean nothing")
 					: attack.attack().run(job);
 			this.runs.save(job.runId(), i + 1, new Result(attack.name(), verdict.outcome(), verdict.reason(),
-					verdict.expected(), verdict.requests()));
+					verdict.fix(), verdict.expected(), verdict.requests()));
 			this.metrics.tested(verdict.outcome());
 			stopped |= i == 0 && verdict.outcome() == Outcome.FAILED;
 		}
-		return stopped ? "The normal webhook failed. Fix that first" : null;
+		return stopped ? "Your server did not accept a correct webhook. Fix that first" : null;
 	}
 
 	private Verdict normal(Job job) {
 		String reference = TestReference.next();
 		Request request = send(job, reference, signed(job, job.event(), job.event().fresh(reference)));
 		if (!accepted(request)) {
-			return notAccepted(request, "Check that your test server uses the secret from the signature settings");
+			return notAccepted(List.of(request), CHECK_SECRET);
 		}
 		return checkYourself(reference, 1, List.of(request), "",
 				"Find what credits the same webhook more than once");
@@ -139,8 +159,9 @@ class AttackRunner {
 	}
 
 	private Verdict duplicateAtOnce(Job job) throws InterruptedException {
-		String reference = TestReference.next();
-		Webhook webhook = signed(job, job.event(), job.event().fresh(reference));
+		String reference = job.keepReference() ? job.event().reference() : TestReference.next();
+		Webhook webhook = signed(job, job.event(),
+				job.keepReference() ? job.event().unchanged() : job.event().fresh(reference));
 		CountDownLatch go = new CountDownLatch(1);
 		Callable<Request> copy = () -> {
 			go.await();
@@ -160,13 +181,16 @@ class AttackRunner {
 		catch (ExecutionException ex) {
 			throw new IllegalStateException(ex.getCause());
 		}
+		if (requests.stream().noneMatch(AttackRunner::accepted)) {
+			return notAccepted(requests, CHECK_SECRET);
+		}
 		return checkYourself(reference, 1, requests, "",
 				"Checking first and crediting second is not enough. Make the reference unique in your database");
 	}
 
 	private Verdict forgedWrongSecret(Job job) {
 		if (unsigned(job)) {
-			return Verdict.skipped("The signature settings say that your provider does not sign webhooks");
+			return Verdict.skipped("You said that your provider does not sign webhooks");
 		}
 		String reference = TestReference.next();
 		byte[] body = job.event().fresh(reference);
@@ -176,39 +200,39 @@ class AttackRunner {
 
 	private Verdict forgedNoSignature(Job job) {
 		if (unsigned(job)) {
-			return Verdict.skipped("The signature settings say that your provider does not sign webhooks");
+			return Verdict.skipped("You said that your provider does not sign webhooks");
 		}
 		String reference = TestReference.next();
 		Webhook webhook = signed(job, job.event(), job.event().fresh(reference));
-		webhook.headers().remove(job.signing().scheme().header());
+		job.signing().scheme().signatureHeaders().forEach(webhook.headers()::remove);
 		return forged(job, reference, webhook, "Reject a webhook when the signature header is missing");
 	}
 
 	private Verdict forgedChangedBody(Job job) {
-		if (job.signing().scheme().method() != SignatureScheme.Method.HMAC) {
-			return Verdict.skipped("Only an HMAC signature covers the body. "
-					+ "With other methods a changed body cannot be noticed");
+		SignatureScheme.Method method = job.signing().scheme().method();
+		if (method == SignatureScheme.Method.TOKEN || method == SignatureScheme.Method.NONE) {
+			return Verdict.skipped("Your provider's signature does not cover the content, so a change cannot be noticed");
 		}
 		String reference = TestReference.next();
 		byte[] body = job.event().fresh(reference);
 		Optional<byte[]> changed = job.event().withLargerAmount(body);
 		if (changed.isEmpty()) {
-			return Verdict.skipped("To run this test, choose an amount field (amountPath) that holds a number");
+			return Verdict.skipped("Choose the amount to run this test. Some webhooks do not have one");
 		}
 		Webhook webhook = new Webhook(signed(job, job.event(), body).headers(), changed.get());
-		return forged(job, reference, webhook, "Compute the signature from the exact bytes that arrived");
+		return forged(job, reference, webhook, "Compute the signature from the exact bytes that arrived. "
+				+ "If your provider sends the same code every time, ask its API how much was paid");
 	}
 
 	private Verdict late(Job job) {
 		String reference = TestReference.next();
 		Optional<byte[]> body = job.event().dated(reference, LATE_BY);
 		if (body.isEmpty()) {
-			return Verdict.skipped("To run this test, choose a date field (datePath). "
-					+ "ISO dates and Unix times are understood");
+			return Verdict.skipped("Choose the date to run this test. ISO dates and Unix times are understood");
 		}
 		Request request = send(job, reference, signed(job, job.event(), body.get()));
 		if (!accepted(request)) {
-			return notAccepted(request, "Providers retry for days, so an old event can still be a real payment");
+			return notAccepted(List.of(request), "Providers retry for days, so an old event can still be a real payment");
 		}
 		return checkYourself(reference, 1, List.of(request), "",
 				"A late webhook must be credited once, like any other");
@@ -216,7 +240,7 @@ class AttackRunner {
 
 	private Verdict wrongOrder(Job job) {
 		if (job.earlier() == null) {
-			return Verdict.skipped("To run this test, add the webhook that should have come first (earlierEvent)");
+			return Verdict.skipped("Add the webhook that should have come first to run this test");
 		}
 		String reference = TestReference.next();
 		List<Request> requests = List.of(
@@ -226,27 +250,26 @@ class AttackRunner {
 				"Do not let an earlier event undo or repeat what a later one did");
 	}
 
-	private Verdict forged(Job job, String reference, Webhook webhook, String hint) {
+	private Verdict forged(Job job, String reference, Webhook webhook, String fix) {
 		Request request = send(job, reference, webhook);
 		Integer status = request.statusCode();
 		if (status != null && status >= 400 && status < 500) {
-			return new Verdict(Outcome.PASSED, "Rejected with " + status, 0, List.of(request));
+			return new Verdict(Outcome.PASSED, "Your server refused it with " + status, null, 0, List.of(request));
 		}
 		// Some handlers answer 200 and ignore it, so this alone does not prove a mistake.
-		return checkYourself(reference, 0, List.of(request), describe(request) + " to a forged webhook. ", hint);
+		return checkYourself(reference, 0, List.of(request), describe(request) + " to a fake webhook. ", fix);
 	}
 
-	/** Only the developer's server knows how often it credited a payment, and a reply does not say. So this names
-	 * the payment to look up, and what to fix if the number is wrong. */
+	/** Only the developer's server knows how often it added the money, and a reply does not say. So this names
+	 * the payment to look up. */
 	private static Verdict checkYourself(String reference, int expected, List<Request> requests, String why,
-			String hint) {
-		return new Verdict(Outcome.CHECK_YOURSELF, why + "Look up " + reference + " on your server. It should "
-				+ (expected == 0 ? "not be credited" : "be credited " + times(expected)) + ". If that is wrong: " + hint, expected, requests);
+			String fix) {
+		return new Verdict(Outcome.CHECK_YOURSELF, why + "Look up " + reference + " on your server. The money should "
+				+ (expected == 0 ? "not be added" : "be added " + times(expected)), fix, expected, requests);
 	}
 
-	private static Verdict notAccepted(Request request, String hint) {
-		return new Verdict(Outcome.FAILED, describe(request) + " to a correct webhook. " + hint, 1,
-				List.of(request));
+	private static Verdict notAccepted(List<Request> requests, String fix) {
+		return new Verdict(Outcome.FAILED, describe(requests.getFirst()) + " to a correct webhook", fix, 1, requests);
 	}
 
 	private static String describe(Request request) {

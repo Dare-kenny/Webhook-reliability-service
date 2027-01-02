@@ -68,22 +68,7 @@ async function until(what, check) {
   throw new Error(`Gave up waiting for ${what}`);
 }
 
-/** What the Cloudflare Worker does with a webhook, without the queue. */
-async function arrive(ingestKey, body) {
-  const response = await fetch(`${SITE}/internal/events`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: "Bearer local-ingest-token-change-me" },
-    body: JSON.stringify({
-      id: crypto.randomUUID(),
-      ingestKey,
-      receivedAt: new Date().toISOString(),
-      headers: { "content-type": "application/json", "x-provider-signature": "abc" },
-      body: Buffer.from(body).toString("base64"),
-    }),
-  });
-  assert.deepEqual(await response.json(), { outcome: "STORED" });
-}
-
+const signingSecret = "journey-test-secret-0123456789";
 let shop;
 let browser;
 const github = startGithub();
@@ -160,7 +145,7 @@ try {
   await removeServer("other-shop.onrender.com");
   await add("https://corner-shop.onrender.com/webhook");
   await click("Prove it with GitHub");
-  await sees("Copy this webhook address");
+  await sees("Find bugs in your webhook code");
   await follow("Details");
   await removeServer("corner-shop.onrender.com");
 
@@ -177,7 +162,7 @@ try {
   await page.getByLabel("Your server's address").fill("http://host.docker.internal:3000/webhook");
   await click("Run the tests");
   await sees("Before you run the tests, prove the server is yours");
-  assert.equal(await page.getByRole("link", { name: "Logs" }).count(), 0, "logs are open before the proof");
+  assert.equal(await page.getByLabel("Your webhook's JSON").count(), 0, "tests are open before the proof");
 
   assert.equal(await page.getByText("Prove it with GitHub").count(), 0, "GitHub cannot prove this address");
   await page.getByText("Spring Boot", { exact: true }).click();
@@ -189,50 +174,26 @@ try {
   shop = spawn(process.execPath, ["examples/shop.mjs", code], { cwd: ROOT, stdio: "ignore" });
   await until("the shop", async () => (await fetch(SHOP)).status === 404);
   await click("Check my server");
-  await sees("Copy this webhook address");
+  await sees("Find bugs in your webhook code");
   await look("proved");
-  const address = await page.locator(".copyable code").textContent();
-  assert.match(address, /^http:\/\/localhost:8787\/in\/[\w-]{32}$/);
-  await follow("Logs");
-  await sees("No webhooks yet");
-  await sees("We delete them after 30 days.");
-  await look("no-webhooks");
 
-  // The shop has no signing secret yet, so it answers 401 and the delivery is tried again.
-  await arrive(address.split("/in/")[1], PENDING);
-  await arrive(address.split("/in/")[1], PAID("order_1"));
-  await click("Check for new ones");
-  await sees("Trying again, 1 try so far");
-  await look("webhooks");
-  await page.locator("tbody a").first().click();
-  await sees("Not delivered yet");
-  await sees("12345678901234567890"); // Every digit, although JavaScript cannot hold this number.
-  await sees("5000.50");
-  await click("Send again");
-  await page.locator(".history").nth(1).waitFor();
-  await sees("Try 2"); // Shown without reloading, once the retry is due.
-  await look("webhook");
-
-  await follow("All logs for host.docker.internal");
-  await follow("Test setup");
+  await page.getByLabel("Your webhook's JSON").fill(PAID("order_1").slice(0, 40));
+  await sees("This is not complete JSON.");
+  await page.getByLabel("Your webhook's JSON").fill(PAID("order_1"));
+  // The fields are found by their names.
+  assert.equal(await page.getByLabel("Payment reference").inputValue(), "/data/reference");
+  assert.equal(await page.getByLabel("Amount", { exact: true }).inputValue(), "/data/amount");
+  assert.equal(await page.getByLabel("Date", { exact: true }).inputValue(), "/data/paid_at");
+  await page.getByLabel("Your test secret").fill(signingSecret);
+  await look("tests");
+  await page.getByLabel("My provider is not one of these").check();
   await page.getByLabel("Header that carries it").fill("x-provider-signature");
-  await click("Save signature settings");
-  const signingSecret = await page.locator(".new-secret code").textContent();
-  await look("signature-secret");
+  await page.getByText("More choices", { exact: true }).click();
+  await page.getByLabel("A webhook that should come first").fill(PENDING);
+  await page.getByLabel("This is a test server").check();
+  await look("tests-every-choice");
   const setShop = (buggy) =>
     fetch(`${SHOP}/setup`, { method: "POST", body: JSON.stringify({ signingSecret, buggy }) });
-  await page.reload();
-  await sees("Keep the saved one");
-  assert.ok(!(await page.content()).includes(signingSecret), "a secret was shown twice");
-  await look("test-setup");
-
-  await follow("Tests and bugs");
-  await page.getByLabel("Payment reference").selectOption("/data/reference");
-  await page.getByLabel("Amount", { exact: true }).selectOption("/data/amount");
-  await page.getByLabel("Date", { exact: true }).selectOption("/data/paid_at");
-  await page.getByLabel("Webhook that should come first").selectOption({ index: 3 });
-  await page.getByLabel("This is a test server").check();
-  await look("tests");
   // The shop does not have the secret yet, so it refuses even the normal webhook.
   let unfinished = true;
   await page.route("**/api/attack-runs/*", async (route) => {
@@ -243,28 +204,44 @@ try {
     await route.fulfill({ response, json: unfinished ? going : report });
   });
   await click("Run the tests");
-  await sees("Running now");
+  await sees("0 of 8 tests done");
   await look("report-running");
   unfinished = false;
-  await sees("Stopped early. The normal webhook failed.", 60_000);
-  await sees("Your server got 1 test wrong");
+  await sees("Stopped early. Your server did not accept a correct webhook.", 60_000);
+  await sees("Check that the test secret is the one your server uses");
   await look("report-stopped");
 
   await setShop(true);
   await follow("Run the tests again");
   assert.equal(await page.getByLabel("Payment reference").inputValue(), "/data/reference"); // Filled in from last time.
+  await sees("Your test secret is saved.");
+  assert.ok(!(await page.content()).includes(signingSecret), "a secret was sent back to the page");
+  await look("tests-again");
   await click("Run the tests again");
-  await sees("you need to check 8 results yourself", 60_000);
-  await sees("Your server answered 200 to a forged webhook");
+  await sees("Your server did not refuse a fake webhook", 60_000);
+  await sees("A bug. Anyone can fake a payment.");
+  assert.equal(await page.locator(".meanings").count(), 8);
   await look("report-buggy");
 
   await setShop(false);
   await follow("Run the tests again");
   await click("Run the tests again");
-  await sees("you need to check 5 results yourself", 60_000);
-  await sees("Rejected with 401");
+  await sees("We found no bugs in what your server answered. Now check the money.", 60_000);
+  await sees("Your server refused 3 fake webhooks.");
   await look("report-good");
-  await follow("Tests for host.docker.internal");
+
+  // The real payment works once. After that the server should ignore it, so a second run is refused.
+  await follow("Run the tests again");
+  await page.getByLabel("Keep the real payment ID").check();
+  await look("tests-real-payment");
+  await click("Run the tests again");
+  await sees("Look up order_1 on your server", 60_000);
+  await sees("your real one was used for the five copies");
+  await look("report-real-payment");
+  await follow("Run the tests again");
+  assert.ok(await page.getByLabel("Keep the real payment ID").isChecked());
+  await click("Run the tests again");
+  await sees("Your server already accepted this payment in an earlier run");
   await sees("3 passed, 5 to check yourself");
   await look("past-runs");
 
